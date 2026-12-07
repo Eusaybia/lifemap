@@ -11,7 +11,6 @@ import { TextStyle } from '@tiptap/extension-text-style'
 import Image from './image-node/image-node-extension'
 import { ClipboardImageUpload } from './image-upload'
 import { MapboxMapExtension } from './MapboxMapExtension'
-import { ExcalidrawExtension } from './ExcalidrawExtension'
 import Heading from '@tiptap/extension-heading'
 import Collaboration, { isChangeOrigin } from '@tiptap/extension-collaboration'
 import Snapshot, { watchPreviewContent } from '@tiptap-pro/extension-snapshot'
@@ -21,8 +20,6 @@ import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
 import js from 'highlight.js/lib/languages/javascript'
 import { throttle } from 'lodash'
 import { QuantaClass, QuantaType, TextSectionLens, RichTextT } from '../../core/Model'
-import { GroupExtension } from '../structure/GroupTipTapExtension'
-import { MathExtension } from './MathTipTapExtension'
 import TextAlign from '@tiptap/extension-text-align'
 import { AtlasKeyboardAccessoryFlowMenu, DocumentFlowMenu, FlowMenu } from '../structure/FlowMenu'
 import { getSlashMenuItems } from '../structure/SlashMenuExtension'
@@ -39,7 +36,6 @@ import { observer } from 'mobx-react-lite'
 import { QuantaStoreContext } from '../../backend/QuantaStore'
 import { FontSize } from './FontSizeTipTapExtension'
 import { mentionSuggestionOptions } from './TagTipTapExtension'
-import { CalculationExtension } from './CalculationTipTapExtension'
 import { FadeIn } from './FadeInExtension'
 import { CustomMention } from './Mention'
 import { TemporalFieldExtension, TimePointNode } from './TimePointMention'
@@ -56,45 +52,21 @@ import { PeopleMention, PersonNode } from './PeopleMention'
 import { HashtagMention, HashtagNode } from './HashtagMention'
 import { MeritDemeritMention, MeritDemeritNode } from './MeritDemeritMention'
 import { AuraMention, AuraNode } from './AuraMention'
-import { AuraHighlightMark, type AuraHighlightState, isAuraHighlightState } from './AuraHighlightMark'
 import { TodoMention, TodoMentionNode } from './TodoMention'
 import { ToNotDoMention, ToNotDoMentionNode } from './ToNotDoMention'
 import { QuestionMention, QuestionMentionNode } from './QuestionMention'
 import { CommentMention, CommentMentionNode, insertCommentMentionAtRange } from './CommentMention'
 import { MotivationsMention, MotivationsMentionNode } from './MotivationsMention'
 import { CustomLink } from './Link'
-import { KeyValuePairExtension } from '../structure/KeyValuePairTipTapExtensions'
-import { QuoteExtension } from '../structure/QuoteTipTapExtension'
-import { MessageExtension } from './MessageExtension'
-import { ConversationExtension } from '../structure/ConversationExtension'
 // LocationExtension removed - using LocationNode from LocationMention.tsx instead (supports pin emoji)
-import { CommentExtension } from '../structure/CommentTipTapExtension'
-import { PortalExtension } from '../structure/PortalExtension'
-import { ScrollViewExtension } from '../structure/ScrollViewExtension'
 import { generateUniqueID } from '../../utils/utils'
 import { issue123DocumentState } from '../../../bugs/issue-123'
-import { ExperimentalPortalExtension } from '../structure/ExperimentalPortalExtension'
-import { ExternalPortalExtension } from '../structure/ExternalPortalExtension'
-import { BrowserWindowExtension } from '../structure/BrowserWindowExtension'
-import { DeepMindTrackerExtension } from '../structure/DeepMindTrackerExtension'
-import { WarningExtension } from '../structure/WarningTipTapExtension'
-import { LifemapCardExtension, SingleLifemapCardExtension } from '../structure/LifemapCardExtension'
 import { QuantaFlowExtension } from '../structure/QuantaFlowExtension'
-import { CalendarExtension } from '../structure/CalendarExtension'
-import { DailyScheduleNewExtension } from '../structure/DailyScheduleNewExtension'
-
-import { WeeklyExtension, WeeklyQuantaExtension, LunarScheduleExtension, SeasonalScheduleExtension } from '../structure/WeeklyExtension'
-import { LunarMonthExtension } from '../structure/LunarMonthExtension'
-import { DayHeaderExtension, DayHeaderTasks, DayHeaderInsights, DayHeaderObservations } from '../structure/DayHeaderExtension'
-import { TemporalSpaceExtension } from '../structure/TemporalSpaceExtension'
-import { TemporalOrderExtension } from '../structure/TemporalOrderExtension'
-import { TrendsExtension } from '../structure/TrendsExtension'
-import { LifetimeViewExtension } from '../structure/LifetimeViewExtension'
-import { WeatherExtension } from '../structure/WeatherExtension'
-import { ForceGraph3DExtension } from '../structure/GlowNetworkExtension'
 import { Canvas3DExtension } from '../structure/Canvas3DExtension'
 import { SlashMenuExtension } from '../structure/SlashMenuExtension'
 import { SpanGroupMark } from './SpanGroupMark'
+import { getSchema } from '@tiptap/core'
+import { guardEditorAgainstUnknownSchemaContent, unknownSchemaNames } from './unknownSchemaContent'
 // NodeConnectionManager handles connections between all connectable elements using Rough.js for hand-drawn arrows
 import { NodeConnectionManager } from './NodeConnectionManager'
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
@@ -187,20 +159,6 @@ const applyLocationTagToSelection = (editor: Editor): boolean => {
 const applyCommentMentionToSelection = (editor: Editor): boolean => {
   const domSelectionRange = getDomSelectionRange(editor)
   return insertCommentMentionAtRange(editor, domSelectionRange ?? undefined)
-}
-
-const applyAuraHighlightToSelection = (editor: Editor, auraState: AuraHighlightState): boolean => {
-  if (!isAuraHighlightState(auraState)) return false
-
-  const domSelectionRange = getDomSelectionRange(editor)
-  if (domSelectionRange && domSelectionRange.from < domSelectionRange.to) {
-    editor.commands.setTextSelection(domSelectionRange)
-  }
-
-  const { from, to } = editor.state.selection
-  if (from >= to) return false
-
-  return editor.chain().focus().setAuraHighlight(auraState).run()
 }
 
 // Template quanta ID - this is the editable template in the Daily carousel
@@ -943,14 +901,11 @@ export type textInformationType =  "string" | "jsonContent" | "yDoc" | "invalid"
 
 /** Nodes that carry a quantaId (NodeOverlay targets); shared with the connections attribute. */
 const QUANTA_ID_NODE_TYPES = [
-      'paragraph', 'mention', 'group', 'scrollview', 'dailyScheduleNew',
+      'paragraph', 'mention',
       // Structure nodes
-      'weekly', 'weeklyQuanta', 'lunarSchedule', 'seasonalSchedule', 'canvas3D', 'calendar', 'dayHeader', 'lunarMonth',
-      'temporalSpace', 'temporalOrder', 'trends', 'externalPortal', 'browserWindow', 'portal', 'lifetimeView', 'glowNetwork',
-      'quantaFlow', 'lifemapCard', 'singleLifemapCard',
+      'canvas3D', 'quantaFlow',
       // Content nodes (pomodoro excluded - it's inline and doesn't use NodeOverlay)
-      'excalidraw', 'mapboxMap', 'warning', 'quote',
-      'conversation', 'math', 'calculation', 'keyValuePair', 'comment',
+      'mapboxMap',
     ]
 
 export const officialExtensions = (quantaId: string) => {return [
@@ -1047,9 +1002,6 @@ export const officialExtensions = (quantaId: string) => {return [
 ] as Extensions}
 
 export const customExtensions: Extensions = [
-  CalculationExtension,
-  CommentExtension,
-  ConversationExtension,
   CustomLink.configure({
     openOnClick: true,
   }),
@@ -1084,8 +1036,6 @@ export const customExtensions: Extensions = [
   // Merit/Demerit mentions - triggered by * for pros/cons, advantages/disadvantages
   MeritDemeritNode,
   MeritDemeritMention,
-  // Aura highlighting mark - selected text clarity/confusion state
-  AuraHighlightMark,
   // Finesse mentions - triggered by ^ for energy levels
   AuraNode,
   AuraMention,
@@ -1120,46 +1070,13 @@ export const customExtensions: Extensions = [
   DocumentAttributeExtension,
   FadeIn,
   FocusModePlugin,
-  GroupExtension,
-  ScrollViewExtension,
-  KeyValuePairExtension,
   // LocationExtension removed - conflicts with LocationNode from LocationMention.tsx (both use name: "location")
   // LocationNode supports inline mentions with pin emoji via # trigger
   MapboxMapExtension,
-  // Excalidraw - hand-drawn style whiteboard for moodboards, diagrams, and visual brainstorming
-  // https://github.com/excalidraw/excalidraw
-  ExcalidrawExtension,
-  MathExtension,
-  MessageExtension,
-  PortalExtension,
-  ExperimentalPortalExtension,
-  ExternalPortalExtension,
-  BrowserWindowExtension,
-  DeepMindTrackerExtension,
-  QuoteExtension,
+  // SpanGroupMark stays registered: Chronos inline calendar events are stored as spanGroup marks
   SpanGroupMark,
-  WarningExtension,
-  LifemapCardExtension,
-  SingleLifemapCardExtension,
   QuantaFlowExtension,
-  CalendarExtension,
   HighlightImportantLinePlugin,
-  DailyScheduleNewExtension,
-  WeeklyExtension,
-  WeeklyQuantaExtension,
-  LunarScheduleExtension,
-  SeasonalScheduleExtension,
-  LunarMonthExtension,
-  DayHeaderTasks,
-  DayHeaderInsights,
-  DayHeaderObservations,
-  DayHeaderExtension,
-  TemporalSpaceExtension,
-  TemporalOrderExtension,
-  TrendsExtension,
-  LifetimeViewExtension,
-  WeatherExtension,
-  ForceGraph3DExtension,
   Canvas3DExtension,
   SlashMenuExtension,
   // EmptyNodeCleanupExtension,
@@ -1217,7 +1134,7 @@ export const TransclusionEditor = (information: RichTextT, isQuanta: boolean, re
   return editor
 }
 
-export const MainEditor = (information: RichTextT, isQuanta: boolean, readOnly?: boolean) => {
+export const MainEditor = (information: RichTextT, isQuanta: boolean, readOnly?: boolean, onUnknownSchemaContent?: (names: string[]) => void) => {
   const { quanta, provider, isLocalFirst } = React.useContext(QuantaStoreContext)
   const [contentError, setContentError] = React.useState<Error | null>(null)
   const [currentFocusLens, setCurrentFocusLens] = React.useState<DocumentAttributes['selectedFocusLens']>(defaultDocumentAttributes.selectedFocusLens);
@@ -1356,7 +1273,11 @@ export const MainEditor = (information: RichTextT, isQuanta: boolean, readOnly?:
     },
     content: (informationType === "yDoc") ? null : information,
     shouldRerenderOnTransaction: false,
-    
+    onBeforeCreate: ({ editor }) => {
+      if (informationType !== "yDoc") return
+      guardEditorAgainstUnknownSchemaContent(editor, quanta.information.getXmlFragment('default'), (names) => onUnknownSchemaContent?.(names))
+    },
+
     // Add error handling for invalid content
     onContentError: ({ editor, error, disableCollaboration }) => {
       console.error('Editor content error:', error)
@@ -1473,7 +1394,30 @@ export const MainEditor = (information: RichTextT, isQuanta: boolean, readOnly?:
   return editor
 }
 // TODO: Maybe merge this RichText and the editor component above, since they have virtually the same props
-export const RichText = observer((props: { quanta?: QuantaType, text: RichTextT, lenses: [TextSectionLens], onChange?: (change: string | JSONContent) => void }) => {
+type RichTextProps = { quanta?: QuantaType, text: RichTextT, lenses: [TextSectionLens], onChange?: (change: string | JSONContent) => void }
+
+export const RichText = observer((props: RichTextProps) => {
+  const { quanta, isLocalFirst } = React.useContext(QuantaStoreContext)
+  const [unknownNames, setUnknownNames] = React.useState<string[]>(() => unknownSchemaNames(
+    quanta.information.getXmlFragment('default'),
+    getSchema([...officialExtensions(quanta.id), ClipboardImageUpload, ...editorCustomExtensions(isLocalFirst), ...agents]),
+  ))
+
+  React.useEffect(() => {
+    if (unknownNames.length) console.warn('[RichText] Not opening note with unsupported content; it is left untouched.', { quantaId: quanta.id, unknown: unknownNames })
+  }, [unknownNames, quanta.id])
+
+  if (unknownNames.length) {
+    return (
+      <div data-unsupported-note-content style={{ width: '100%', padding: '16px 4px', color: '#555', fontSize: 14, lineHeight: 1.5 }}>
+        This note contains blocks that are no longer supported ({unknownNames.join(', ')}). It has been left untouched.
+      </div>
+    )
+  }
+  return <RichTextEditor {...props} onUnknownSchemaContent={setUnknownNames} />
+})
+
+const RichTextEditor = observer((props: RichTextProps & { onUnknownSchemaContent: (names: string[]) => void }) => {
   let content = props.text
   const rootRef = React.useRef<HTMLDivElement | null>(null)
   const [visualScale, setVisualScale] = React.useState(1)
@@ -1500,7 +1444,7 @@ export const RichText = observer((props: { quanta?: QuantaType, text: RichTextT,
       break;
   }
 
-  let editor = MainEditor(content, true, false)
+  let editor = MainEditor(content, true, false, props.onUnknownSchemaContent)
   const snapshotProvider = React.useMemo(() => getSnapshotProviderFromEditor(editor as Editor | null) as any, [editor])
   const nativeVersionPreviewRef = React.useRef<number | null>(null)
   const nativeVersionPreviewingRef = React.useRef(false)
@@ -1709,6 +1653,7 @@ export const RichText = observer((props: { quanta?: QuantaType, text: RichTextT,
 
     let rafId: number | null = null
     let intervalId: number | null = null
+    let settleTimeoutId: number | null = null
 
     const measureVisualScale = () => {
       const root = rootRef.current
@@ -1742,8 +1687,18 @@ export const RichText = observer((props: { quanta?: QuantaType, text: RichTextT,
       })
     }
 
+    // Inside HTML-in-Canvas (<canvas layoutsubtree>), 3D hit-test sync updates CSS matrix3d
+    // every scroll frame. Polling getBoundingClientRect() every 250ms makes perspective drift
+    // toggle visualScale mid-scroll, triggering a 50-115ms forced layout + #document paint +
+    // copyElementImageToTexture hitch. Measure on mount/settle and viewport events instead.
+    const inLayoutSubtreeCanvas = Boolean(rootRef.current?.closest?.("canvas"))
+
     scheduleMeasure()
-    intervalId = window.setInterval(scheduleMeasure, QUANTA_SCALE_MEASURE_INTERVAL_MS)
+    if (inLayoutSubtreeCanvas) {
+      settleTimeoutId = window.setTimeout(scheduleMeasure, 500)
+    } else {
+      intervalId = window.setInterval(scheduleMeasure, QUANTA_SCALE_MEASURE_INTERVAL_MS)
+    }
     window.addEventListener('resize', scheduleMeasure)
     window.addEventListener('orientationchange', scheduleMeasure)
     document.addEventListener('visibilitychange', scheduleMeasure)
@@ -1754,6 +1709,9 @@ export const RichText = observer((props: { quanta?: QuantaType, text: RichTextT,
       }
       if (intervalId !== null) {
         window.clearInterval(intervalId)
+      }
+      if (settleTimeoutId !== null) {
+        window.clearTimeout(settleTimeoutId)
       }
       window.removeEventListener('resize', scheduleMeasure)
       window.removeEventListener('orientationchange', scheduleMeasure)
@@ -2893,86 +2851,6 @@ export const RichText = observer((props: { quanta?: QuantaType, text: RichTextT,
     }
   }, [props.quanta?.id, editor, resolvedQuantaId]);
 
-  // Auto-insert Calendar node for 'past' quanta (Monthly section) after content has synced
-  // Use a module-level flag to prevent duplicate insertions across component remounts
-  const calendarNodeCheckDone = React.useRef(false);
-  
-  React.useEffect(() => {
-    // Early exit if already checked in this component instance
-    if (calendarNodeCheckDone.current) return;
-    if (!props.quanta?.id || !editor) return;
-    
-    const urlId = resolvedQuantaId;
-    if (urlId !== 'past') return;
-    
-    // Access the Y.Doc from the quanta props
-    const yDoc = props.quanta?.information;
-    if (!yDoc) return;
-    
-    let stabilityTimeout: NodeJS.Timeout | null = null;
-    let isCancelled = false;
-    
-    const checkAndInsertCalendar = () => {
-      // Double-check the ref and cancellation flag before any action
-      if (isCancelled || calendarNodeCheckDone.current) return;
-      
-      // Mark as done FIRST to prevent any race conditions
-      calendarNodeCheckDone.current = true;
-      
-      // Count calendar nodes and collect their positions
-      const calendarNodePositions: number[] = [];
-      editor.state.doc.descendants((node, pos) => {
-        if (node.type.name === 'calendar') {
-          calendarNodePositions.push(pos);
-        }
-        return true;
-      });
-      
-      const calendarCount = calendarNodePositions.length;
-      
-      if (calendarCount === 0) {
-        editor.chain().focus('end').insertContent({ type: 'calendar' }).run();
-      } else if (calendarCount > 1) {
-        // Multiple calendar nodes exist - remove extras (keep the first one)
-        // Delete in reverse order to avoid position shifts affecting earlier positions
-        const positionsToDelete = calendarNodePositions.slice(1).reverse();
-        
-        let chain = editor.chain();
-        for (const pos of positionsToDelete) {
-          const node = editor.state.doc.nodeAt(pos);
-          if (node && node.type.name === 'calendar') {
-            chain = chain.deleteRange({ from: pos, to: pos + node.nodeSize });
-          }
-        }
-        chain.run();
-        
-        console.log(`[RichText] Removed ${calendarCount - 1} duplicate Calendar node(s)`);
-      }
-    };
-    
-    // Wait for content to stabilize (no Y.Doc updates for 800ms)
-    const onYDocUpdate = () => {
-      if (stabilityTimeout) clearTimeout(stabilityTimeout);
-      if (!isCancelled && !calendarNodeCheckDone.current) {
-        stabilityTimeout = setTimeout(checkAndInsertCalendar, 800);
-      }
-    };
-    
-    // Listen for Y.Doc updates
-    yDoc.on('update', onYDocUpdate);
-    
-    // Also set an initial timeout in case the doc is already synced and no updates come
-    if (!calendarNodeCheckDone.current) {
-      stabilityTimeout = setTimeout(checkAndInsertCalendar, 1000);
-    }
-    
-    return () => {
-      isCancelled = true;
-      yDoc.off('update', onYDocUpdate);
-      if (stabilityTimeout) clearTimeout(stabilityTimeout);
-    };
-  }, [props.quanta?.id, editor, props.quanta?.information, resolvedQuantaId]);
-
   // TODO: Change this to proper responsiveness for each screen size
   const maxWidth = 1300
 
@@ -3053,18 +2931,6 @@ export const RichText = observer((props: { quanta?: QuantaType, text: RichTextT,
         (chain as any).insertVoiceNote({ label: detail?.label || '' }).run();
         return;
       }
-      if (command === 'auraConfused' || command === 'aura-confused') {
-        applyAuraHighlightToSelection(editor as Editor, 'confused');
-        return;
-      }
-      if (command === 'auraSemiKnown' || command === 'aura-semi-known') {
-        applyAuraHighlightToSelection(editor as Editor, 'semi-known');
-        return;
-      }
-      if (command === 'auraClear' || command === 'aura-clear') {
-        applyAuraHighlightToSelection(editor as Editor, 'clear');
-        return;
-      }
       if (command === 'locationConnection' || command === 'location-connection') {
         const currentAttributes = ((editor as Editor).commands as any).getDocumentAttributes?.();
         const currentMode = currentAttributes?.editorMode;
@@ -3083,16 +2949,6 @@ export const RichText = observer((props: { quanta?: QuantaType, text: RichTextT,
         if (href) {
           chain.setLink({ href }).run();
         }
-      }
-      if (command === 'math') {
-        chain.insertContent({
-          type: 'math',
-          attrs: {
-            lensDisplay: 'natural',
-            lensEvaluation: 'evaluate',
-            equationValue: '',
-          },
-        }).run();
       }
     };
 
@@ -3173,23 +3029,6 @@ export const RichTextCodeExample = () => {
     else
       console.log(i);
   }</code></pre>
-  <group>
-  <math lensDisplay="natural" lensevaluation="identity">
-    \\frac{1}{2
-  </math>
-  </group>
-  <group>
-  <div>
-  <math>
-  10 + 30
-  </math>
-  </div>
-  <div>
-  <math>
-  40
-  </math>
-  </div>
-  </group>
 `
   return (<RichText quanta={new QuantaClass()} text={content} lenses={["code"]} onChange={() => {
   }} />)

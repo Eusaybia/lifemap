@@ -83,27 +83,6 @@ function insertFirstAvailableInlineNode(
 }
 
 const generateShortId = () => Math.random().toString(36).substring(2, 8)
-const DEEP_MIND_EMBED_ROUTE = '/spiritual-construct-landing?embedded=true'
-const DEFAULT_BROWSER_HOME = 'https://kairoslifemap.com'
-
-function insertBrowserWindowNode(
-  editor: Editor,
-  attributes: { url?: string; height?: number } = { url: DEFAULT_BROWSER_HOME },
-): boolean {
-  const commands = editor.commands as {
-    insertBrowserWindow?: (attributes?: { url?: string; height?: number }) => boolean
-  }
-
-  if (typeof commands.insertBrowserWindow === 'function') {
-    return commands.insertBrowserWindow(attributes)
-  }
-
-  return editor
-    .chain()
-    .focus()
-    .insertContent({ type: 'browserWindow', attrs: attributes })
-    .run()
-}
 
 function insertCanvasNode(editor: Editor): boolean {
   // Prefer the React Flow canvas node; support both name variants to avoid
@@ -114,31 +93,6 @@ function insertCanvasNode(editor: Editor): boolean {
 
   // Fallback to parseHTML rule for Canvas3D (`div[data-type="canvas-3d"]`).
   return editor.chain().focus().insertContent('<div data-type="canvas-3d"></div>').run()
-}
-
-function insertDeepMindNode(editor: Editor): boolean {
-  // ARCHITECTURE DECISION: Insert DeepMind as a tracking placeholder
-  // so the 3D Canvas can render the actual model dynamically
-  return editor
-    .chain()
-    .focus()
-    .insertContent({ type: 'deepMindTracker' })
-    .run()
-}
-
-function insertForceGraph3DNode(editor: Editor): boolean {
-  const commands = editor.commands as {
-    insertForceGraph3D?: () => boolean
-    insertGlowNetwork?: () => boolean
-  }
-  if (typeof commands.insertForceGraph3D === 'function') {
-    return commands.insertForceGraph3D()
-  }
-  if (typeof commands.insertGlowNetwork === 'function') {
-    return commands.insertGlowNetwork()
-  }
-
-  return editor.chain().focus().insertContent({ type: 'glowNetwork' }).run()
 }
 
 // Shared upload mechanism used by both the editor slash menu and the 3D canvas slash menu.
@@ -217,28 +171,6 @@ export const getSlashMenuItems = (editor: Editor): SlashMenuItem[] => {
   return [
     // Structure
     {
-      id: 'group',
-      title: 'Group',
-      description: 'Insert a grouped note container',
-      emoji: '📦',
-      keywords: ['group', 'container', 'block', 'card'],
-      action: (editor) => {
-        editor
-          .chain()
-          .focus()
-          .insertContent({
-            type: 'group',
-            content: [
-              {
-                type: 'paragraph',
-                content: [{ type: 'text', text: 'New group - double-click to edit' }],
-              },
-            ],
-          })
-          .run()
-      },
-    },
-    {
       id: 'columns-2',
       title: '2 Columns',
       description: 'Insert a 2-column layout',
@@ -287,38 +219,6 @@ export const getSlashMenuItems = (editor: Editor): SlashMenuItem[] => {
       },
     },
     {
-      id: 'warning',
-      title: 'Warning',
-      description: 'Add a warning callout',
-      emoji: '⚠️',
-      keywords: ['warning', 'alert', 'caution', 'callout'],
-      action: (editor) => {
-        editor.commands.insertContent({ type: 'warning' })
-      },
-    },
-    {
-      id: 'lifemap-card',
-      title: 'Card Strip',
-      description: 'Insert a horizontal card strip',
-      emoji: '🗂️',
-      keywords: ['card', 'lifemap', 'container', 'strip', 'row'],
-      action: (editor) => {
-        // @ts-ignore
-        editor.commands.insertLifemapCard({ title: 'New Card' })
-      },
-    },
-    {
-      id: 'single-card',
-      title: 'Single Card',
-      description: 'Insert an individual card',
-      emoji: '🪪',
-      keywords: ['card', 'single', 'person', 'profile', 'image'],
-      action: (editor) => {
-        // @ts-ignore
-        editor.commands.insertSingleLifemapCard({ title: 'New Card' })
-      },
-    },
-    {
       id: 'temporal-graph',
       title: '2D Temporal Graph',
       description: 'Insert a temporal visualization',
@@ -338,127 +238,6 @@ export const getSlashMenuItems = (editor: Editor): SlashMenuItem[] => {
       action: (editor) => {
         // @ts-ignore
         editor.commands.insertMapboxMap()
-      },
-    },
-    {
-      id: 'excalidraw',
-      title: 'Excalidraw Whiteboard',
-      description: 'Hand-drawn style whiteboard for moodboards & diagrams',
-      emoji: '🎨',
-      keywords: ['excalidraw', 'whiteboard', 'draw', 'sketch', 'diagram', 'moodboard', 'wireframe', 'canvas'],
-      action: (editor) => {
-        // @ts-ignore
-        editor.commands.insertExcalidraw()
-      },
-    },
-    {
-      id: 'daily-schedule-new',
-      title: 'Temporal - Daily Schedule',
-      description: 'Insert the Natural Calendar daily schedule view',
-      emoji: '📅',
-      keywords: ['daily', 'schedule', 'new', 'natural', 'calendar', 'day'],
-      action: (editor) => {
-        // @ts-ignore
-        editor.commands.insertDailyScheduleNew()
-      },
-    },
-    {
-      id: 'weekly-schedule',
-      title: 'Weekly Schedule',
-      description: 'Insert a weekly schedule view',
-      emoji: '📆',
-      keywords: ['weekly', 'schedule', 'week', 'planner', 'calendar'],
-      action: (editor) => {
-        // @ts-ignore
-        editor.commands.insertWeekly()
-      },
-    },
-    {
-      id: 'weekly-schedule-quanta',
-      title: 'Weekly Schedule (Quanta)',
-      description: 'Insert a weekly schedule view powered by Quanta',
-      emoji: '📆',
-      keywords: ['weekly', 'schedule', 'week', 'planner', 'calendar', 'quanta'],
-      action: (editor) => {
-        // @ts-ignore
-        editor.commands.insertWeeklyQuanta()
-      },
-    },
-    {
-      id: 'lunar-schedule',
-      title: 'Lunar Schedule',
-      description: 'Insert a lunar phase schedule powered by Quanta',
-      emoji: '🌒',
-      keywords: ['lunar', 'moon', 'schedule', 'phase', 'calendar', 'quanta'],
-      action: (editor) => {
-        // @ts-ignore
-        editor.commands.insertLunarSchedule()
-      },
-    },
-    {
-      id: 'seasonal-schedule',
-      title: 'Seasonal Schedule',
-      description: 'Insert a seasonal schedule powered by Quanta',
-      emoji: '🍁',
-      keywords: ['seasonal', 'season', 'spring', 'summer', 'autumn', 'winter', 'schedule', 'calendar', 'quanta'],
-      action: (editor) => {
-        // @ts-ignore
-        editor.commands.insertSeasonalSchedule()
-      },
-    },
-    {
-      id: 'lunar-month',
-      title: 'Lunar Month',
-      description: 'Monthly calendar based on lunar phases (New Moon = Day 1)',
-      emoji: '🌑',
-      keywords: ['lunar', 'moon', 'month', 'calendar', 'phase', 'natural', 'cycle'],
-      action: (editor) => {
-        // @ts-ignore
-        editor.commands.insertLunarMonth()
-      },
-    },
-    {
-      id: 'day-header',
-      title: 'Day Header',
-      description: 'Insert a day header with tasks',
-      emoji: '🌄',
-      keywords: ['header', 'day', 'today', 'morning'],
-      action: (editor) => {
-        // @ts-ignore
-        editor.commands.insertDayHeader()
-      },
-    },
-    {
-      id: 'temporal-space',
-      title: 'Temporal Space',
-      description: 'Insert a temporal space container',
-      emoji: '⏱️',
-      keywords: ['time', 'temporal', 'space', 'duration', 'period'],
-      action: (editor) => {
-        // @ts-ignore
-        editor.commands.insertTemporalSpace()
-      },
-    },
-    {
-      id: 'temporal-order',
-      title: 'Temporal Order',
-      description: 'Auto-sorts children by date (past→future)',
-      emoji: '↑',
-      keywords: ['temporal', 'order', 'chronological', 'sort', 'date', 'time', 'arrow', 'past', 'future', 'timeline'],
-      action: (editor) => {
-        // @ts-ignore
-        editor.commands.insertTemporalOrder()
-      },
-    },
-    {
-      id: 'trends',
-      title: 'Trends',
-      description: 'Temporal-space style container with a left-to-right trend arrow',
-      emoji: '↗',
-      keywords: ['trend', 'trends', 'trajectory', 'direction', 'signal', 'pattern'],
-      action: (editor) => {
-        // @ts-ignore
-        editor.commands.insertTrends()
       },
     },
     // Mentions
@@ -702,73 +481,6 @@ export const getSlashMenuItems = (editor: Editor): SlashMenuItem[] => {
       keywords: ['divider', 'separator', 'line', 'hr'],
       action: (editor) => {
         editor.chain().focus().setHorizontalRule().run()
-      },
-    },
-    {
-      id: 'lifetime-view',
-      title: 'Lifetime View',
-      description: 'Visualize your life as circles - years lived vs ahead',
-      emoji: '⏳',
-      keywords: ['lifetime', 'life', 'years', 'age', 'death', 'mortality', 'circles'],
-      action: (editor) => {
-        // @ts-ignore
-        editor.commands.insertLifetimeView?.() ||
-          editor.chain().focus().insertContent({ type: 'lifetimeView' }).run()
-      },
-    },
-    {
-      id: 'browser-window',
-      title: 'Browser Window',
-      description: 'Embed a website with a URL bar',
-      emoji: '🌐',
-      keywords: ['browser', 'window', 'web', 'url', 'website', 'iframe', 'notion', 'apple notes'],
-      action: (editor) => {
-        insertBrowserWindowNode(editor)
-      },
-    },
-    {
-      id: 'external-portal',
-      title: 'External Portal',
-      description: 'Embed content from another Quanta',
-      emoji: '📡',
-      keywords: ['portal', 'external', 'embed', 'transclude', 'link', 'quanta', 'reference'],
-      action: (editor) => {
-        editor.chain().focus().insertContent({
-          type: 'externalPortal',
-          attrs: { externalQuantaId: '' },
-        }).run()
-      },
-    },
-    {
-      id: 'weather',
-      title: 'Weather',
-      description: 'Display a sunny weather card',
-      emoji: '☀️',
-      keywords: ['weather', 'sun', 'sunny', 'sky', 'cloud', 'temperature'],
-      action: (editor) => {
-        // @ts-ignore
-        editor.commands.insertWeatherCard?.() ||
-          editor.chain().focus().insertContent({ type: 'weatherCard' }).run()
-      },
-    },
-    {
-      id: 'deep-mind',
-      title: 'Deep Mind',
-      description: 'Insert the Deep Mind visualization',
-      emoji: '🧠',
-      keywords: ['deep', 'mind', 'deepmind', '3d', 'sphere', 'spheres', 'placeholder', 'quanta'],
-      action: (editor) => {
-        insertDeepMindNode(editor)
-      },
-    },
-    {
-      id: '3d-force-graph',
-      title: '3DForceGraph',
-      description: 'Insert an interactive 3D force-directed graph',
-      emoji: '✨',
-      keywords: ['3dforcegraph', '3d-force-graph', 'force', 'graph', 'network', 'nodes', 'constellation'],
-      action: (editor) => {
-        insertForceGraph3DNode(editor)
       },
     },
     {

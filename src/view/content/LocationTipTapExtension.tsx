@@ -1,7 +1,6 @@
 import React from "react";
 import { Node, mergeAttributes, InputRule, wrappingInputRule, markInputRule, Mark, JSONContent, nodeInputRule } from "@tiptap/core";
 import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
-import { Math } from "./Math"
 import { MathsLoupeC } from "../../core/Model";
 import { NodeViewProps } from '@tiptap/core'
 import { getMathsLoupeFromAttributes } from "../../utils/utils";

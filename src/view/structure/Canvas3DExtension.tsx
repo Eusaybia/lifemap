@@ -37,19 +37,6 @@ const CANVAS3D_HEIGHT = 1080
 // Generate unique ID for React Flow nodes
 const generateNodeId = () => `node-${Math.random().toString(36).substring(2, 10)}`
 
-// Generate UUID using browser's crypto API
-const generateUUID = (): string => {
-  if (typeof crypto !== "undefined" && crypto.randomUUID) {
-    return crypto.randomUUID()
-  }
-  // Fallback for older browsers
-  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0
-    const v = c === "x" ? r : (r & 0x3) | 0x8
-    return v.toString(16)
-  })
-}
-
 // ============================================================================
 // Mini Editor - Renders full Quanta editor inside React Flow nodes
 // ARCHITECTURE DECISION: Use the same extensions as the main RichText editor
@@ -425,20 +412,6 @@ const Canvas3DNodeView: React.FC<NodeViewProps> = (props) => {
           return
         }
         nodeContent = result
-      }
-      // Handle special cases that need dynamic IDs
-      else if (menuItem.id === "external-portal") {
-        const newQuantaId = generateUUID()
-        nodeContent = {
-          type: "externalPortal",
-          attrs: { externalQuantaId: newQuantaId },
-        }
-      } else if (menuItem.id === "excalidraw") {
-        const newExcalidrawId = generateUUID()
-        nodeContent = {
-          type: "excalidraw",
-          attrs: { id: newExcalidrawId, data: "", height: 300 },
-        }
       }
 
       const newNode: Node = {

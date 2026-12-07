@@ -6,28 +6,9 @@ import { NodeViewWrapper, ReactNodeViewRenderer, NodeViewProps, useEditor, Edito
 import { motion, AnimatePresence } from 'framer-motion'
 import StarterKit from '@tiptap/starter-kit'
 
-// Generate UUID using browser's crypto API
-const generateUUID = (): string => {
-  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
-    return crypto.randomUUID();
-  }
-  // Fallback for older browsers
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = Math.random() * 16 | 0;
-    const v = c === 'x' ? r : (r & 0x3 | 0x8);
-    return v.toString(16);
-  });
-};
-
 // Import extensions for embedded editors
-import { LifetimeViewExtension } from './LifetimeViewExtension'
 import { MapboxMapExtension } from '../content/MapboxMapExtension'
-import { ExcalidrawExtension } from '../content/ExcalidrawExtension'
 import { QuantaFlowExtension } from './QuantaFlowExtension'
-import { WarningExtension } from './WarningTipTapExtension'
-import { ExternalPortalExtension } from './ExternalPortalExtension'
-import { LifemapCardExtension, SingleLifemapCardExtension } from './LifemapCardExtension'
-import { GroupExtension } from './GroupTipTapExtension'
 import { ConcentricRingsExtension } from './ConcentricRingsExtension'
 import { Details, DetailsContent, DetailsSummary } from '@tiptap/extension-details'
 import Image from '@tiptap/extension-image'
@@ -50,14 +31,6 @@ export interface CanvasSlashMenuItem {
 }
 
 export const canvasSlashMenuItems: CanvasSlashMenuItem[] = [
-  { 
-    id: 'group', 
-    title: 'Group', 
-    emoji: '📦', 
-    keywords: ['group', 'container', 'block'],
-    // Group nodes wrap block content - initialize with an empty paragraph inside
-    nodeContent: { type: 'group', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'New group - double-click to edit' }] }] }
-  },
   { 
     id: 'heading-1', 
     title: 'Heading 1', 
@@ -134,13 +107,6 @@ export const canvasSlashMenuItems: CanvasSlashMenuItem[] = [
     nodeContent: { type: 'horizontalRule' }
   },
   { 
-    id: 'warning', 
-    title: 'Warning', 
-    emoji: '⚠️', 
-    keywords: ['warning', 'alert', 'callout'],
-    nodeContent: { type: 'warning' }
-  },
-  { 
     id: 'details', 
     title: 'Details', 
     emoji: '▶', 
@@ -166,45 +132,11 @@ export const canvasSlashMenuItems: CanvasSlashMenuItem[] = [
     }
   },
   { 
-    id: 'excalidraw', 
-    title: 'Whiteboard', 
-    emoji: '🎨', 
-    keywords: ['excalidraw', 'draw', 'sketch'],
-    nodeContent: { type: 'excalidraw', attrs: { id: '', data: '', height: 300 } }
-  },
-  { 
     id: 'temporal-graph', 
     title: 'Timeline', 
     emoji: '📊', 
     keywords: ['graph', 'timeline', 'chart'],
     nodeContent: { type: 'quantaFlow', attrs: { height: 200 } }
-  },
-  { 
-    id: 'lifetime-view', 
-    title: 'Lifetime View', 
-    emoji: '⏳', 
-    keywords: ['lifetime', 'years', 'age'],
-    nodeContent: { 
-      type: 'lifetimeView', 
-      attrs: { 
-        dateOfBirth: new Date(1998, 0, 12).toISOString() 
-      } 
-    }
-  },
-  { 
-    id: 'external-portal', 
-    title: 'Portal', 
-    emoji: '📡', 
-    keywords: ['portal', 'embed', 'link'],
-    // Note: externalQuantaId is generated dynamically in addItemFromMenu
-    nodeContent: { type: 'externalPortal', attrs: { externalQuantaId: '' } }
-  },
-  { 
-    id: 'card', 
-    title: 'Card', 
-    emoji: '🪪', 
-    keywords: ['card', 'container'],
-    nodeContent: { type: 'singleLifemapCard', attrs: { title: 'Card' } }
   },
   { 
     id: 'concentric-rings', 
@@ -272,8 +204,6 @@ const generateId = () => Math.random().toString(36).substring(2, 10)
 // Get default dimensions for node types
 export const getNodeDefaults = (nodeType: string): { width: number; height: number } => {
   switch (nodeType) {
-    case 'group':
-      return { width: 250, height: 120 }
     case 'heading-1':
     case 'heading-2':
     case 'heading-3':
@@ -288,22 +218,12 @@ export const getNodeDefaults = (nodeType: string): { width: number; height: numb
       return { width: 280, height: 120 }
     case 'divider':
       return { width: 200, height: 40 }
-    case 'warning':
-      return { width: 250, height: 100 }
     case 'details':
       return { width: 220, height: 80 }
     case 'mapbox-map':
       return { width: 350, height: 250 }
-    case 'excalidraw':
-      return { width: 400, height: 300 }
     case 'temporal-graph':
       return { width: 350, height: 220 }
-    case 'lifetime-view':
-      return { width: 400, height: 350 }
-    case 'external-portal':
-      return { width: 400, height: 400 }
-    case 'card':
-      return { width: 200, height: 150 }
     case 'concentric-rings':
       return { width: 340, height: 400 }
     case 'image':
@@ -502,15 +422,8 @@ const MiniEditor: React.FC<{
     Details,
     DetailsSummary,
     DetailsContent,
-    WarningExtension,
-    LifetimeViewExtension,
     MapboxMapExtension,
-    ExcalidrawExtension,
     QuantaFlowExtension,
-    ExternalPortalExtension,
-    LifemapCardExtension,
-    SingleLifemapCardExtension,
-    GroupExtension,
     ConcentricRingsExtension,
   ]), [])
 
@@ -929,16 +842,8 @@ const CanvasNodeView: React.FC<NodeViewProps> = (props) => {
     const defaults = getNodeDefaults(menuItem.id)
     
     // Generate node content - handle special cases that need dynamic IDs
-    let nodeContent = menuItem.nodeContent
-    if (menuItem.id === 'external-portal') {
-      // Generate a new UUID for the portal
-      const newQuantaId = generateUUID()
-      nodeContent = { 
-        type: 'externalPortal', 
-        attrs: { externalQuantaId: newQuantaId } 
-      }
-    }
-    
+    const nodeContent = menuItem.nodeContent
+
     const newItem: CanvasItem = {
       id: generateId(),
       nodeType: menuItem.id,

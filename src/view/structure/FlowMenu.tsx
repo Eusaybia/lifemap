@@ -1,4 +1,3 @@
-import { convertSubnotesToInlineEvents } from '../content/inlineEvents';
 import { Editor, JSONContent, isNodeSelection, getAttributes } from "@tiptap/core"
 import { BubbleMenu } from "@tiptap/react/menus"
 import { RichTextCodeExample, customExtensions } from "../content/RichText"
@@ -20,7 +19,6 @@ import FormatColorFill from "@mui/icons-material/FormatColorFill"
 import { FlowSwitch, Option } from "./FlowSwitch"
 import { getSlashMenuItems } from "./SlashMenuExtension"
 import React, { CSSProperties, useCallback, useEffect, useState } from "react"
-import { MathLens } from "../../core/Model";
 import { copySelectedNodeToClipboard, getSelectedNode, getSelectedNodeType, logCurrentLens } from "../../utils/utils";
 import { defaultDocumentAttributes, DocumentAttributes, normalizeDocumentAttributes } from "./DocumentAttributesExtension";
 import { SalesGuideTemplate } from "../content/SalesGuideTemplate";
@@ -29,7 +27,6 @@ import { yellow } from "@mui/material/colors";
 import { useEditorContext } from "../../contexts/EditorContext";
 import { watchPreviewContent } from "@tiptap-pro/extension-snapshot";
 import { promptAndUploadImage } from "../content/image-upload";
-import { extractSelectionToSubnote } from "./ExternalPortalExtension";
 import {
     getSnapshotProviderFromEditor,
     readSnapshotVersionsFromEditor,
@@ -147,29 +144,6 @@ const handleCopyQuantaIdAction: Action = (editor: Editor) => {
 const handleAddImage = (editor: Editor) => {
     return promptAndUploadImage(editor)
 }
-
-// For some reason if I hard code a string like "latex", it works, but if I use the variable mathLens it doesn't?
-const setDisplayLensLatex = (editor: Editor) => {
-    editor!.chain().focus().updateAttributes("math", { lensDisplay: "latex" }).run();
-}
-
-const setDisplayLensNatural = (editor: Editor) => {
-    editor!.chain().focus().updateAttributes("math", { lensDisplay: "natural" }).run();
-}
-
-const setEvaluationLens = (editor: Editor, mathLens: MathLens) => {
-    console.log("setting evaluation lens:", mathLens)
-    editor!.chain().focus().updateAttributes("math", { lensEvaluation: mathLens }).run();
-}
-
-const setMathsLens = (editor: Editor, mathLens: MathLens) => {
-    editor!.chain().focus().updateAttributes("math", { lensDisplay: mathLens }).run();
-
-    // Get the current selection
-    // Problem seems to be that when I interact with the flow switch, the selection changes to something other than the math node
-    // @ts-ignore
-
- };
 
 // Simple toast notification component
 const Toast = ({ message, onClose }: { message: string; onClose: () => void }) => {
@@ -691,17 +665,6 @@ const ActionSwitch = React.memo((props: {
                     </motion.div>
                 </Option>
             )}
-            <Option
-                value="Convert sub-notes to inline events"
-                onScrollSelect={() => {}}
-                onClick={() => {
-                    convertSubnotesToInlineEvents(props.editor).catch(error => {
-                        window.alert(error instanceof Error ? error.message : 'Could not convert sub-notes.');
-                    });
-                }}
-            >
-                <span>◷ Convert sub-notes to inline events</span>
-            </Option>
             <Option value="Event appearance: clear outline" onScrollSelect={() => {}}
                 onClick={() => props.editor.commands.setEventFill(false)}>
                 <span>◯ Events: clear outline</span>
@@ -719,21 +682,6 @@ const ActionSwitch = React.memo((props: {
             </Option>
             <Option value="Mark as temporal space" onScrollSelect={() => {}} onClick={() => props.editor.chain().focus().setTemporalSpaceSpan().run()}>
                 <span>◷ Mark as temporal space</span>
-            </Option>
-            <Option
-                value={"Make sub-note"}
-                onScrollSelect={() => {}}
-                onClick={() => {
-                    extractSelectionToSubnote(props.editor).catch((error) => {
-                        window.alert(error instanceof Error ? error.message : 'Could not create the sub-note.')
-                    })
-                }}
-            >
-                <motion.div>
-                    <span>
-                        📝 Make sub-note
-                    </span>
-                </motion.div>
             </Option>
             {isDevMode && (
                 <Option
@@ -816,31 +764,6 @@ const ActionSwitch = React.memo((props: {
                 </motion.div>
             </Option>
             <Option
-                value={"Add Warning group"}
-                // Change this to a proper add warning command inside the extension
-                onClick={() => props.editor.commands.insertContent({ type: "warning" })}
-            >
-                <motion.div>
-                    <span>
-                        ⚠ Add Warning group
-                    </span>
-                </motion.div>
-            </Option>
-            <Option
-                value={"Add Lifemap Cards"}
-                onClick={() => {
-                    if (!props.editor) return;
-                    // @ts-ignore - insertLifemapCard is added by the extension
-                    props.editor.commands.insertLifemapCard({ title: 'New Card' })
-                }}
-            >
-                <motion.div>
-                    <span>
-                        🗂️ Add Lifemap Cards
-                    </span>
-                </motion.div>
-            </Option>
-            <Option
                 value={"Add 2D Temporal Graph"}
                 onClick={() => {
                     if (!props.editor) return;
@@ -855,20 +778,6 @@ const ActionSwitch = React.memo((props: {
                 </motion.div>
             </Option>
             <Option
-                value={"Add Monthly Cycles Calendar"}
-                onClick={() => {
-                    if (!props.editor) return;
-                    // @ts-ignore - insertCalendar is added by the CalendarExtension
-                    props.editor.commands.insertCalendar()
-                }}
-            >
-                <motion.div>
-                    <span>
-                        📅 Add Monthly Cycles Calendar
-                    </span>
-                </motion.div>
-            </Option>
-            <Option
                 value={"Add Mapbox Map"}
                 onClick={() => {
                     if (!props.editor) return;
@@ -879,48 +788,6 @@ const ActionSwitch = React.memo((props: {
                 <motion.div>
                     <span>
                         🗺️ Add Mapbox Map
-                    </span>
-                </motion.div>
-            </Option>
-            <Option
-                value={"Insert Temporal - Daily Schedule"}
-                onClick={() => {
-                    if (!props.editor) return;
-                    // @ts-ignore - insertDailyScheduleNew is added by the DailyScheduleNewExtension
-                    props.editor.commands.insertDailyScheduleNew()
-                }}
-            >
-                <motion.div>
-                    <span>
-                        📅 Insert Temporal - Daily Schedule
-                    </span>
-                </motion.div>
-            </Option>
-            <Option
-                value={"Insert Day Header"}
-                onClick={() => {
-                    if (!props.editor) return;
-                    // @ts-ignore - insertDayHeader is added by the DayHeaderExtension
-                    props.editor.commands.insertDayHeader()
-                }}
-            >
-                <motion.div>
-                    <span>
-                        🌄 Insert Day Header
-                    </span>
-                </motion.div>
-            </Option>
-            <Option
-                value={"Insert Temporal Space"}
-                onClick={() => {
-                    if (!props.editor) return;
-                    // @ts-ignore - insertTemporalSpace is added by the TemporalSpaceExtension
-                    props.editor.commands.insertTemporalSpace()
-                }}
-            >
-                <motion.div>
-                    <span>
-                        ⏱️ Insert Temporal Space
                     </span>
                 </motion.div>
             </Option>
@@ -1224,147 +1091,6 @@ export const DocumentFlowMenu = (props: { editor?: Editor; inline?: boolean }) =
     )
 }
 
-// Memoize GroupLoupe
-const GroupLoupe = React.memo((props: { editor: Editor }) => {
-    const selectedNode = getLoupeNode(props.editor, "group")
-    let backgroundColor = selectedNode?.attrs?.backgroundColor ?? offWhite
-    let lens = selectedNode?.attrs?.lens ?? "identity"
-    if (lens === "glowVisualisation") {
-        lens = "auraView"
-    }
-
-    return (
-        <div
-            style={{ display: "flex", gap: 5, height: "fit-content", alignItems: "center", overflow: "visible" }}>
-            {/* Lenses - leftmost */}
-            <FlowSwitch value={lens} isLens scrollToSelect>
-                <Option value={"identity"} onClick={() => {
-                    props.editor.commands.setGroupLens({ lens: "identity" })
-                }}>
-                    <motion.div>
-                        Identity
-                    </motion.div>
-                </Option>
-                <Option value={"chip"} onClick={() => {
-                    props.editor.commands.setGroupLens({ lens: "chip" })
-                }}>
-                    <motion.div>
-                        🏷️ Chip
-                    </motion.div>
-                </Option>
-                <Option value={"preview"} onClick={() => {
-                    props.editor.commands.setGroupLens({ lens: "preview" })
-                }}>
-                    <motion.div>
-                        👁️ Preview
-                    </motion.div>
-                </Option>
-                <Option value={"auraView"} onClick={() => {
-                    props.editor.commands.setGroupLens({ lens: "auraView" })
-                }}>
-                    <motion.div>
-                        ✨ Aura view
-                    </motion.div>
-                </Option>
-                <Option value={"globeView"} onClick={() => {
-                    props.editor.commands.setGroupLens({ lens: "globeView" })
-                }}>
-                    <motion.div>
-                        🌍 Globe
-                    </motion.div>
-                </Option>
-                <Option value={"map2DView"} onClick={() => {
-                    props.editor.commands.setGroupLens({ lens: "map2DView" })
-                }}>
-                    <motion.div>
-                        🗺️ 2D Map
-                    </motion.div>
-                </Option>
-                <Option value={"collapsed"} onClick={() => {
-                    props.editor.commands.setGroupLens({ lens: "collapsed" })
-                }}>
-                    <motion.div>
-                        📦 Collapsed
-                    </motion.div>
-                </Option>
-                <Option value={"private"} onClick={() => {
-                    props.editor.commands.setGroupLens({ lens: "private" })
-                }}>
-                    <motion.div>
-                        🔒 Private
-                    </motion.div>
-                </Option>
-            </FlowSwitch>
-            <Tag>
-                Group
-            </Tag>
-            {/* Background color options */}
-            <FlowSwitch value={backgroundColor} isLens>
-                <Option
-                    value={"lightBlue"}
-                    onClick={() => {
-                        props.editor.commands.setBackgroundColor({ backgroundColor: lightBlue })
-                    }}
-                >
-                    <motion.div>
-                        <span style={{ backgroundColor: lightBlue, borderRadius: 3 }}>
-                            🎨️ Change background color to light blue
-                        </span>
-                    </motion.div>
-                </Option>
-                <Option
-                    value={"purple"}
-                    onClick={() => {
-                        props.editor.commands.setBackgroundColor({ backgroundColor: purple })
-                    }}
-                >
-                    <motion.div>
-                        <span style={{ backgroundColor: purple, borderRadius: 3 }}>
-                            🎨️ Change background color to purple
-                        </span>
-                    </motion.div>
-                </Option>
-                <Option
-                    value={"parchment"}
-                    onClick={() => {
-                        props.editor.commands.setBackgroundColor({ backgroundColor: parchment })
-                    }}
-                >
-                    <motion.div>
-                        <span style={{ backgroundColor: purple, borderRadius: 3 }}>
-                            🎨️ Change background color to parchment
-                        </span>
-                    </motion.div>
-                </Option>
-                <Option
-                    value={"blue"}
-                    onClick={() => {
-                        props.editor.commands.setBackgroundColor({ backgroundColor: blue })
-                    }}
-                >
-                    <motion.div>
-                        <span style={{ backgroundColor: blue, borderRadius: 3 }}>
-                            🎨️ Change background color to blue
-                        </span>
-                    </motion.div>
-                </Option>
-                <Option
-                    value={"Change background color to white"}
-                    onClick={() => {
-                        props.editor.commands.setBackgroundColor({ backgroundColor: offWhite });
-                    }}
-                >
-                    <motion.div>
-                        <span style={{ backgroundColor: offWhite, borderRadius: 3 }}>
-                            🎨️ Change background color to white
-                        </span>
-                    </motion.div>
-                </Option>
-            </FlowSwitch>
-        </div>
-    )
-})
-
 // Memoize Canvas3DLoupe
 const Canvas3DLoupe = React.memo((props: { editor: Editor }) => {
     const selectedNode = getLoupeNode(props.editor, "canvas3D")
@@ -1392,45 +1118,6 @@ const Canvas3DLoupe = React.memo((props: { editor: Editor }) => {
             </FlowSwitch>
             <Tag>
                 Canvas
-            </Tag>
-        </div>
-    )
-})
-
-// Memoize TemporalSpaceLoupe - similar to GroupLoupe but with "Temporal Space" tag
-const TemporalSpaceLoupe = React.memo((props: { editor: Editor }) => {
-    const selectedNode = getLoupeNode(props.editor, "temporalSpace")
-    let lens = selectedNode?.attrs?.lens ?? "identity"
-
-    return (
-        <div
-            style={{ display: "flex", gap: 5, height: "fit-content", alignItems: "center", overflow: "visible" }}>
-            {/* Lenses - leftmost */}
-            <FlowSwitch value={lens} isLens scrollToSelect>
-                <Option value={"identity"} onClick={() => {
-                    props.editor.commands.setTemporalSpaceLens({ lens: "identity" })
-                }}>
-                    <motion.div>
-                        Identity
-                    </motion.div>
-                </Option>
-                <Option value={"collapsed"} onClick={() => {
-                    props.editor.commands.setTemporalSpaceLens({ lens: "collapsed" })
-                }}>
-                    <motion.div>
-                        📦 Collapsed
-                    </motion.div>
-                </Option>
-                <Option value={"preview"} onClick={() => {
-                    props.editor.commands.setTemporalSpaceLens({ lens: "preview" })
-                }}>
-                    <motion.div>
-                        Preview
-                    </motion.div>
-                </Option>
-            </FlowSwitch>
-            <Tag>
-                Temporal Space
             </Tag>
         </div>
     )
@@ -1491,38 +1178,6 @@ const getLoupeNode = (editor: Editor, typeName: string) => {
     return selectedNode?.type?.name === typeName ? selectedNode : null
 }
 
-const FLOW_MENU_GRIP_SELECTION_GRACE_MS = 400
-
-interface GripSelectionContext {
-    nodeType: string | null
-    at: number
-}
-
-const shouldPreferTemporalOrderLoupe = (
-    editor: Editor,
-    gripSelectionContext: GripSelectionContext | null,
-) => {
-    const selectedNodeType = getSelectedNodeType(editor)
-    if (selectedNodeType !== 'temporalSpace') return false
-    if (!isNodeSelection(editor.state.selection)) return false
-    if (!getNearestAncestorNode(editor, 'temporalOrder')) return false
-    if (!gripSelectionContext) return false
-    if (gripSelectionContext.nodeType !== 'temporalOrder') return false
-
-    return Date.now() - gripSelectionContext.at <= FLOW_MENU_GRIP_SELECTION_GRACE_MS
-}
-
-const resolveFlowMenuNodeType = (
-    editor: Editor,
-    gripSelectionContext: GripSelectionContext | null,
-) => {
-    if (shouldPreferTemporalOrderLoupe(editor, gripSelectionContext)) {
-        return 'temporalOrder'
-    }
-
-    return getSelectedNodeType(editor)
-}
-
 const getFlowMenuEditorFormatting = (editor: Editor) => {
     const font = editor.getAttributes('textStyle').fontFamily;
     const fontSize = editor.getAttributes('textStyle').fontSize
@@ -1534,147 +1189,6 @@ const getFlowMenuEditorFormatting = (editor: Editor) => {
     return { font, fontSize, justification }
 }
 
-const TemporalOrderLoupe = React.memo((props: { editor: Editor }) => {
-    const selectedNode = getNearestAncestorNode(props.editor, 'temporalOrder') ?? getSelectedNode(props.editor)
-    const isCollapsed = !!selectedNode?.attrs?.collapsed
-    const lensAttr = selectedNode?.attrs?.lens
-    const selectedLens =
-      lensAttr === 'globeView' || lensAttr === 'map2DView' || lensAttr === 'auraView' || lensAttr === 'graph2D' || lensAttr === 'flowGraph' || lensAttr === 'identity' || lensAttr === 'centuryView' || lensAttr === 'yearlyView' || lensAttr === 'globalYearlyView'
-        ? lensAttr
-        : selectedNode?.attrs?.timeMode === 'nonLinear'
-          ? 'graph2D'
-          : 'identity'
-    const flowValue = selectedLens
-
-    return (
-        <div
-            style={{ display: "flex", gap: 5, height: "fit-content", alignItems: "center", overflow: "visible" }}>
-            <FlowSwitch value={flowValue} isLens scrollToSelect>
-                <Option value={"identity"} onClick={() => {
-                    // @ts-ignore - command is added by TemporalOrderExtension
-                    props.editor.commands.setTemporalOrderCollapsed({ collapsed: false })
-                    // @ts-ignore - command is added by TemporalOrderExtension
-                    props.editor.commands.setTemporalOrderLens({ lens: "identity" })
-                }}>
-                    <motion.div>
-                        Identity
-                    </motion.div>
-                </Option>
-                <Option value={"centuryView"} onClick={() => {
-                    // @ts-ignore - command is added by TemporalOrderExtension
-                    props.editor.commands.setTemporalOrderCollapsed({ collapsed: false })
-                    // @ts-ignore - command is added by TemporalOrderExtension
-                    props.editor.commands.setTemporalOrderLens({ lens: "centuryView" })
-                }}>
-                    <motion.div>
-                        Century View
-                    </motion.div>
-                </Option>
-                <Option value={"yearlyView"} onClick={() => {
-                    // @ts-ignore - command is added by TemporalOrderExtension
-                    props.editor.commands.setTemporalOrderCollapsed({ collapsed: false })
-                    // @ts-ignore - command is added by TemporalOrderExtension
-                    props.editor.commands.setTemporalOrderLens({ lens: "yearlyView" })
-                }}>
-                    <motion.div>
-                        Yearly View
-                    </motion.div>
-                </Option>
-                <Option value={"globalYearlyView"} onClick={() => {
-                    // @ts-ignore - command is added by TemporalOrderExtension
-                    props.editor.commands.setTemporalOrderCollapsed({ collapsed: false })
-                    // @ts-ignore - command is added by TemporalOrderExtension
-                    props.editor.commands.setTemporalOrderLens({ lens: "globalYearlyView" })
-                }}>
-                    <motion.div>
-                        Global Yearly View
-                    </motion.div>
-                </Option>
-                <Option value={"globeView"} onClick={() => {
-                    // @ts-ignore - command is added by TemporalOrderExtension
-                    props.editor.commands.setTemporalOrderCollapsed({ collapsed: false })
-                    // @ts-ignore - command is added by TemporalOrderExtension
-                    props.editor.commands.setTemporalOrderLens({ lens: "globeView" })
-                }}>
-                    <motion.div>
-                        Globe
-                    </motion.div>
-                </Option>
-                <Option value={"map2DView"} onClick={() => {
-                    // @ts-ignore - command is added by TemporalOrderExtension
-                    props.editor.commands.setTemporalOrderCollapsed({ collapsed: false })
-                    // @ts-ignore - command is added by TemporalOrderExtension
-                    props.editor.commands.setTemporalOrderLens({ lens: "map2DView" })
-                }}>
-                    <motion.div>
-                        2D Map
-                    </motion.div>
-                </Option>
-                <Option value={"auraView"} onClick={() => {
-                    // @ts-ignore - command is added by TemporalOrderExtension
-                    props.editor.commands.setTemporalOrderCollapsed({ collapsed: false })
-                    // @ts-ignore - command is added by TemporalOrderExtension
-                    props.editor.commands.setTemporalOrderLens({ lens: "auraView" })
-                }}>
-                    <motion.div>
-                        Aura
-                    </motion.div>
-                </Option>
-                <Option value={"graph2D"} onClick={() => {
-                    // @ts-ignore - command is added by TemporalOrderExtension
-                    props.editor.commands.setTemporalOrderCollapsed({ collapsed: false })
-                    // @ts-ignore - command is added by TemporalOrderExtension
-                    props.editor.commands.setTemporalOrderLens({ lens: "graph2D" })
-                }}>
-                    <motion.div>
-                        2D Graph
-                    </motion.div>
-                </Option>
-                <Option value={"flowGraph"} onClick={() => {
-                    // @ts-ignore - command is added by TemporalOrderExtension
-                    props.editor.commands.setTemporalOrderCollapsed({ collapsed: false })
-                    // @ts-ignore - command is added by TemporalOrderExtension
-                    props.editor.commands.setTemporalOrderLens({ lens: "flowGraph" })
-                }}>
-                    <motion.div>
-                        Flow Graph
-                    </motion.div>
-                </Option>
-            </FlowSwitch>
-            <Tag>
-                Temporal Order
-            </Tag>
-        </div>
-    )
-})
-
-const ForceGraph3DLoupe = React.memo((props: { editor: Editor }) => {
-    void props.editor
-    return (
-        <div
-            style={{ display: "flex", gap: 5, height: "fit-content", alignItems: "center", overflow: "visible" }}>
-            <Tag>
-                3DForceGraph
-            </Tag>
-        </div>
-    )
-})
-ForceGraph3DLoupe.displayName = "ForceGraph3DLoupe"
-
-// Architectural choice: keep the Weekly loupe tag-only because the
-// weekly node's interactions live inside the embedded day cards,
-// and the flow menu should stay lightweight while scanning schedules.
-const WeeklyLoupe = React.memo((_props: { editor: Editor }) => {
-    return (
-        <div
-            style={{ display: "flex", gap: 5, height: "fit-content", alignItems: "center", overflow: "visible" }}>
-            <Tag>
-                Weekly Schedule
-            </Tag>
-        </div>
-    )
-})
-
 // ARCHITECTURE: Pomodoro is an inline atom node representing a timer/focus block.
 // The loupe is minimal - just a tag identifier. Interactions (play, pause, notes)
 // are handled directly on the node view itself, not via the FlowMenu.
@@ -1685,120 +1199,6 @@ const PomodoroLoupe = React.memo((_props: { editor: Editor }) => {
             <Tag>
                 ⏳ Pomodoro
             </Tag>
-        </div>
-    )
-})
-
-// Memoize MathLoupe and manage its state locally
-const MathLoupe = React.memo((props: { editor: Editor }) => {
-    const { editor } = props;
-    const [selectedDisplayLens, setSelectedDisplayLens] = useState<string>("natural");
-    const [selectedEvaluationLens, setSelectedEvaluationLens] = useState<string>("identity"); // Default or initial value
-
-    useEffect(() => {
-        const updateLenses = () => {
-            const selection = editor.state.selection;
-            if (isNodeSelection(selection)) {
-                const node = selection.node;
-                if (node.type.name === 'math') {
-                    const { lensDisplay, lensEvaluation } = node.attrs;
-                    if (lensDisplay) {
-                        setSelectedDisplayLens(lensDisplay);
-                    }
-                    if (lensEvaluation) {
-                        setSelectedEvaluationLens(lensEvaluation);
-                    }
-                }
-            }
-        };
-
-        // Update immediately on mount/editor change
-        updateLenses();
-
-        // Subscribe to selection updates
-        editor.on('selectionUpdate', updateLenses);
-
-        // Cleanup subscription
-        return () => {
-            editor.off('selectionUpdate', updateLenses);
-        };
-    }, [editor]); // Re-run effect if editor instance changes
-
-    // Wrap callbacks with useCallback to ensure stable references if passed to memoized children
-    const handleSetDisplayLens = useCallback((lens: MathLens) => {
-        editor.chain().focus().updateAttributes("math", { lensDisplay: lens }).run();
-    }, [editor]);
-
-    const handleSetEvaluationLens = useCallback((lens: MathLens) => {
-        editor.chain().focus().updateAttributes("math", { lensEvaluation: lens }).run();
-    }, [editor]);
-
-    return (
-        <div
-            style={{ display: "flex", gap: 5, height: "fit-content", alignItems: "center", overflow: "visible" }}>
-            <Tag>
-                Math
-            </Tag>
-            <FlowSwitch value={selectedDisplayLens} isLens>
-                <Option value="natural" onClick={() => handleSetDisplayLens("natural")}>
-                    <motion.div>
-                        <div style={{ fontFamily: 'Inter' }}>
-                            Natural
-                        </div>
-                    </motion.div>
-                </Option>
-                <Option value="latex" onClick={() => handleSetDisplayLens("latex")}>
-                    <motion.div>
-                        <span style={{ fontFamily: 'Inter' }}>
-                            Latex
-                        </span>
-                    </motion.div>
-                </Option>
-                <Option value="linear" onClick={() => handleSetDisplayLens("linear")}>
-                    <motion.div onClick={() => props.editor!.chain().focus().setFontFamily('Arial').run()}>
-                        <span style={{ fontFamily: 'Inter' }}>
-                            Linear
-                        </span>
-                    </motion.div>
-                </Option>
-                <Option value="mathjson" onClick={() => handleSetDisplayLens("mathjson")}>
-                    <motion.div onClick={() => props.editor!.chain().focus().setFontFamily('Arial').run()}>
-                        <span style={{ fontFamily: 'Inter' }}>
-                            MathJSON
-                        </span>
-                    </motion.div>
-                </Option>
-            </FlowSwitch>
-            <FlowSwitch value={selectedEvaluationLens} isLens >
-                <Option value="identity" onClick={() => handleSetEvaluationLens("identity")} >
-                    <motion.div>
-                        <span style={{ fontFamily: 'Inter' }}>
-                            Identity
-                        </span>
-                    </motion.div>
-                </Option>
-                <Option value="simplify" onClick={() => handleSetEvaluationLens("simplify")} >
-                    <motion.div>
-                        <span style={{ fontFamily: 'Inter' }}>
-                            Simplify
-                        </span>
-                    </motion.div>
-                </Option>
-                <Option value="evaluate" onClick={() => handleSetEvaluationLens("evaluate")} >
-                    <motion.div>
-                        <span style={{ fontFamily: 'Inter' }}>
-                            Evaluate
-                        </span>
-                    </motion.div>
-                </Option>
-                <Option value="numeric" onClick={() => handleSetEvaluationLens("numeric")} >
-                    <motion.div>
-                        <span style={{ fontFamily: 'Inter' }}>
-                            Numeric
-                        </span>
-                    </motion.div>
-                </Option>
-            </FlowSwitch>
         </div>
     )
 })
@@ -2257,92 +1657,6 @@ const RichTextLoupe = React.memo((props: { editor: Editor, font: string, fontSiz
     )
 })
 
-// Add new PortalLoupe component
-// Memoize PortalLoupe
-const PortalLoupe = React.memo((props: { editor: Editor }) => {
-    const selectedNode = getLoupeNode(props.editor, "portal")
-    let lens = selectedNode?.attrs?.lens ?? "identity"
-
-    return (
-        <div
-            style={{ display: "flex", gap: 5, height: "fit-content", alignItems: "center", overflow: "visible" }}>
-            {/* Lenses - leftmost */}
-            <FlowSwitch value={lens} isLens scrollToSelect>
-                <Option value={"identity"} onClick={() => {
-                    props.editor.commands.setLens({ lens: "identity" })
-                }}>
-                    <motion.div>
-                        Identity
-                    </motion.div>
-                </Option>
-                <Option value={"tag"} onClick={() => {
-                    props.editor.commands.setLens({ lens: "tag" })
-                }}>
-                    <motion.div>
-                        🏷 Tag
-                    </motion.div>
-                </Option>
-                <Option value={"private"} onClick={() => {
-                    props.editor.commands.setLens({ lens: "private" })
-                }}>
-                    <motion.div>
-                        🔒 Private
-                    </motion.div>
-                </Option>
-            </FlowSwitch>
-            <Tag>
-                Portal
-            </Tag>
-        </div>
-    )
-})
-
-// ExternalPortalLoupe - for iframe-embedded external quanta
-const ExternalPortalLoupe = React.memo((props: { editor: Editor }) => {
-    const selectedNode = getLoupeNode(props.editor, "externalPortal")
-    let lens = selectedNode?.attrs?.lens ?? "identity"
-
-    return (
-        <div
-            style={{ display: "flex", gap: 5, height: "fit-content", alignItems: "center", overflow: "visible" }}>
-            {/* Lenses - leftmost */}
-            <FlowSwitch value={lens} isLens scrollToSelect>
-                <Option value={"identity"} onClick={() => {
-                    props.editor.commands.setExternalPortalLens({ lens: "identity" })
-                }}>
-                    <motion.div>
-                        Identity
-                    </motion.div>
-                </Option>
-                <Option value={"tag"} onClick={() => {
-                    props.editor.commands.setExternalPortalLens({ lens: "tag" })
-                }}>
-                    <motion.div>
-                        🏷 Tag
-                    </motion.div>
-                </Option>
-                <Option value={"preview"} onClick={() => {
-                    props.editor.commands.setExternalPortalLens({ lens: "preview" })
-                }}>
-                    <motion.div>
-                        👁️ Preview
-                    </motion.div>
-                </Option>
-                <Option value={"private"} onClick={() => {
-                    props.editor.commands.setExternalPortalLens({ lens: "private" })
-                }}>
-                    <motion.div>
-                        🔒 Private
-                    </motion.div>
-                </Option>
-            </FlowSwitch>
-            <Tag>
-                External Portal
-            </Tag>
-        </div>
-    )
-})
-
 const FlowMenuContent = React.memo((props: {
     editor: Editor
     currentNodeType: string
@@ -2366,18 +1680,8 @@ const FlowMenuContent = React.memo((props: {
                 {
                     'text': <RichTextLoupe editor={props.editor} font={font} fontSize={fontSize} justification={justification} />,
                     'paragraph': <RichTextLoupe editor={props.editor} font={font} fontSize={fontSize} justification={justification} />,
-                    'group': <GroupLoupe editor={props.editor} />,
                     'canvas3D': <Canvas3DLoupe editor={props.editor} />,
                     'mapboxMap': <MapboxMapLoupe editor={props.editor} />,
-                    'temporalSpace': <TemporalSpaceLoupe editor={props.editor} />,
-                    'temporalOrder': <TemporalOrderLoupe editor={props.editor} />,
-                    'trends': <TemporalOrderLoupe editor={props.editor} />,
-                    'glowNetwork': <ForceGraph3DLoupe editor={props.editor} />,
-                    'scrollview': <></>,
-                    'portal': <PortalLoupe editor={props.editor} />,
-                    'externalPortal': <ExternalPortalLoupe editor={props.editor} />,
-                    'weekly': <WeeklyLoupe editor={props.editor} />,
-                    'math': <MathLoupe editor={props.editor} />,
                     'pomodoro': <PomodoroLoupe editor={props.editor} />,
                     'invalid': <>Uh oh, seems like the current node type is invalid, which means it's unsupported. Developer needs to support this node type.</>
                 }[props.currentNodeType] ?? <RichTextLoupe editor={props.editor} font={font} fontSize={fontSize} justification={justification} />
@@ -2396,7 +1700,7 @@ FlowMenuContent.displayName = 'FlowMenuContent'
 export const AtlasKeyboardAccessoryFlowMenu = (props: { editor: Editor }) => {
     const elementRef = React.useRef<HTMLDivElement>(null)
     const [currentNodeType, setCurrentNodeType] = React.useState<string>(() =>
-        resolveFlowMenuNodeType(props.editor, null)
+        getSelectedNodeType(props.editor)
     )
     const [isEditorActive, setIsEditorActive] = React.useState<boolean>(() => {
         try {
@@ -2413,7 +1717,7 @@ export const AtlasKeyboardAccessoryFlowMenu = (props: { editor: Editor }) => {
 
     React.useEffect(() => {
         const syncNodeType = () => {
-            setCurrentNodeType(resolveFlowMenuNodeType(props.editor, null))
+            setCurrentNodeType(getSelectedNodeType(props.editor))
         }
 
         props.editor.on('selectionUpdate', syncNodeType)
@@ -2550,7 +1854,6 @@ export const AtlasKeyboardAccessoryFlowMenu = (props: { editor: Editor }) => {
 
 export const FlowMenu = (props: { editor: Editor }) => {
     const elementRef = React.useRef<HTMLDivElement>(null);
-    const lastGripSelectionContextRef = React.useRef<GripSelectionContext | null>(null)
 
     const selectedAction = "Insert 2 columns"
     const [selectedVersionHistory, setSelectedVersionHistory] = React.useState<string>("No Version Initialised")
@@ -2561,7 +1864,7 @@ export const FlowMenu = (props: { editor: Editor }) => {
     
     // Track selection type changes to force re-render when switching between text and node selections
     const [currentNodeType, setCurrentNodeType] = React.useState<string>(() =>
-        resolveFlowMenuNodeType(props.editor, lastGripSelectionContextRef.current)
+        getSelectedNodeType(props.editor)
     )
     
     // Get current quanta ID for snapshot history controls
@@ -2570,72 +1873,12 @@ export const FlowMenu = (props: { editor: Editor }) => {
         setCurrentQuantaId(quantaBackup.getCurrentQuantaId())
     }, [])
 
-    React.useEffect(() => {
-        const handleMouseDownCapture = (event: MouseEvent) => {
-            const target = event.target
-            if (!(target instanceof HTMLElement)) {
-                lastGripSelectionContextRef.current = null
-                return
-            }
-
-            const gripHandle = target.closest('.node-overlay-grip-handle')
-            if (!gripHandle) {
-                lastGripSelectionContextRef.current = null
-                return
-            }
-
-            const overlay = gripHandle.closest('[data-node-overlay="true"]')
-            const nodeType = overlay instanceof HTMLElement ? overlay.dataset.nodeType ?? null : null
-            lastGripSelectionContextRef.current = {
-                nodeType,
-                at: Date.now(),
-            }
-        }
-
-        document.addEventListener('mousedown', handleMouseDownCapture, true)
-        return () => {
-            document.removeEventListener('mousedown', handleMouseDownCapture, true)
-        }
-    }, [])
-    
     const selection = props.editor!.view.state.selection
-    const getReferencedVirtualElement = React.useCallback(() => {
-        if (currentNodeType !== 'temporalOrder') {
-            return null
-        }
-
-        const { selection } = props.editor.state
-        const editorView = props.editor.view
-
-        const findTemporalOrderWrapper = (node: Node | null): HTMLElement | null => {
-            const element = node instanceof HTMLElement ? node : node?.parentElement ?? null
-            return element?.closest('[data-temporal-order-node-view="true"]') as HTMLElement | null
-        }
-
-        let temporalOrderWrapper: HTMLElement | null = null
-
-        if (isNodeSelection(selection)) {
-            temporalOrderWrapper = findTemporalOrderWrapper(editorView.nodeDOM(selection.from))
-        }
-
-        if (!temporalOrderWrapper) {
-            temporalOrderWrapper = findTemporalOrderWrapper(editorView.domAtPos(selection.from).node)
-        }
-
-        if (!temporalOrderWrapper) {
-            return null
-        }
-
-        return {
-            getBoundingClientRect: () => temporalOrderWrapper.getBoundingClientRect(),
-            getClientRects: () => [temporalOrderWrapper.getBoundingClientRect()],
-        }
-    }, [currentNodeType, props.editor])
 
     // Listen for selection updates and re-render when node type changes
     React.useEffect(() => {
         const handleSelectionUpdate = () => {
-            const newNodeType = resolveFlowMenuNodeType(props.editor, lastGripSelectionContextRef.current);
+            const newNodeType = getSelectedNodeType(props.editor);
             if (newNodeType !== currentNodeType) {
                 setCurrentNodeType(newNodeType);
             }
@@ -2664,7 +1907,6 @@ export const FlowMenu = (props: { editor: Editor }) => {
     return (
         <BubbleMenu
             editor={props.editor}
-            getReferencedVirtualElement={getReferencedVirtualElement}
             options={{
                 strategy: "fixed",
                 placement: "top",
