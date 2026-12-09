@@ -240,6 +240,26 @@ export const getSlashMenuItems = (editor: Editor): SlashMenuItem[] => {
         editor.commands.insertMapboxMap()
       },
     },
+    {
+      id: 'model-3d',
+      title: '3D Model',
+      description: 'Insert a 3D model (Mercury, Sun, Galaxy, or GLB)',
+      emoji: '🪐',
+      keywords: ['3d', 'model', 'glb', 'gltf', 'object', 'planet', 'mesh', 'sun', 'galaxy'],
+      action: (editor) => {
+        editor.commands.insertModel3D()
+      },
+    },
+    {
+      id: 'text-3d',
+      title: '3D Text',
+      description: 'Insert extruded 3D text',
+      emoji: '🔤',
+      keywords: ['3d', 'text', '3dtext', 'extrude', 'extruded', 'quote', 'emboss', 'typography'],
+      action: (editor) => {
+        editor.commands.insertText3D()
+      },
+    },
     // Mentions
     {
       id: 'mention-timepoint',

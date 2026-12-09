@@ -63,6 +63,8 @@ import { generateUniqueID } from '../../utils/utils'
 import { issue123DocumentState } from '../../../bugs/issue-123'
 import { QuantaFlowExtension } from '../structure/QuantaFlowExtension'
 import { Canvas3DExtension } from '../structure/Canvas3DExtension'
+import { Model3DExtension } from '../structure/Model3DExtension'
+import { Text3DExtension } from '../structure/Text3DExtension'
 import { SlashMenuExtension } from '../structure/SlashMenuExtension'
 import { SpanGroupMark } from './SpanGroupMark'
 import { getSchema } from '@tiptap/core'
@@ -903,7 +905,7 @@ export type textInformationType =  "string" | "jsonContent" | "yDoc" | "invalid"
 const QUANTA_ID_NODE_TYPES = [
       'paragraph', 'mention',
       // Structure nodes
-      'canvas3D', 'quantaFlow',
+      'canvas3D', 'model3D', 'text3D', 'quantaFlow',
       // Content nodes (pomodoro excluded - it's inline and doesn't use NodeOverlay)
       'mapboxMap',
     ]
@@ -1078,6 +1080,8 @@ export const customExtensions: Extensions = [
   QuantaFlowExtension,
   HighlightImportantLinePlugin,
   Canvas3DExtension,
+  Model3DExtension,
+  Text3DExtension,
   SlashMenuExtension,
   // EmptyNodeCleanupExtension,
 ]
