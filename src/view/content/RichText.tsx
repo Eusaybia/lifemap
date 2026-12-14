@@ -6,6 +6,8 @@ import { Color } from '@tiptap/extension-color'
 import { Highlight } from '@tiptap/extension-highlight'
 import { EditorContent, Extensions, JSONContent, Editor, useEditor, Content, Extension } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
+import { NoteDocument, Archetype } from '../structure/Archetype'
+import { InlinePair } from '../structure/InlinePair'
 import FontFamily from '@tiptap/extension-font-family'
 import { TextStyle } from '@tiptap/extension-text-style'
 import Image from './image-node/image-node-extension'
@@ -15,7 +17,7 @@ import Heading from '@tiptap/extension-heading'
 import Collaboration, { isChangeOrigin } from '@tiptap/extension-collaboration'
 import Snapshot, { watchPreviewContent } from '@tiptap-pro/extension-snapshot'
 import { Details, DetailsContent, DetailsSummary } from '@tiptap/extension-details'
-import UniqueID from '@tiptap/extension-unique-id'
+import { NoteUniqueID } from './NoteUniqueID'
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
 import js from 'highlight.js/lib/languages/javascript'
 import { throttle } from 'lodash'
@@ -974,8 +976,9 @@ export const officialExtensions = (quantaId: string) => {return [
     codeBlock: false,
     gapcursor: false,
     orderedList: false,
-    // document: false, // Re-enable default document
+    document: false,
   }),
+  NoteDocument, Archetype, InlinePair,
   BulletList,
   OrderedList,
   ListItem,
@@ -995,7 +998,7 @@ export const officialExtensions = (quantaId: string) => {return [
     types: ['heading', 'paragraph'],
   }),
   TextStyle,
-  UniqueID.configure({
+  NoteUniqueID.configure({
     types: QUANTA_ID_NODE_TYPES,
     filterTransaction: transaction => !isChangeOrigin(transaction),
     generateID: generateUniqueID,

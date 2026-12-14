@@ -1,0 +1,94 @@
+import React from 'react'
+import { createRoot } from 'react-dom/client'
+import { flushSync } from 'react-dom'
+import { Editor, EditorContent } from '@tiptap/react'
+import StarterKit from '@tiptap/starter-kit'
+import { expect, it, vi } from 'vitest'
+import { InlinePair } from './InlinePair'
+import { NoteUniqueID } from '../content/NoteUniqueID'
+import { Archetype, NoteDocument, insertArchetype } from './Archetype'
+import { getSchema } from '@tiptap/core'
+import { findUnknownSchemaContent } from '../content/unknownSchemaContent'
+import Collaboration from '@tiptap/extension-collaboration'
+import * as Y from 'yjs'
+
+it('keeps pairs inline and edits each field independently without admitting the retired block', async () => {
+  const editor = new Editor({
+    extensions: [StarterKit, InlinePair],
+    content: '<p>Before <span data-inline-pair key="sample" value="one"></span><span data-inline-pair key="other" value="two"></span></p>',
+  })
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    expect(editor.schema.nodes.keyValuePair).toBeUndefined()
+    expect(editor.schema.nodes.inlinePair.isInline).toBe(true)
+    flushSync(() => root.render(<EditorContent editor={editor} />))
+    await vi.waitFor(() => expect(host.querySelectorAll('input')).toHaveLength(4))
+    const inputs = host.querySelectorAll('input')
+    for (const [index, text] of ['any key', 'a longer value'].entries()) {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(inputs[index], text)
+      inputs[index].dispatchEvent(new Event('input', { bubbles: true }))
+      await vi.waitFor(() => expect(editor.state.doc.firstChild!.child(1).attrs[index ? 'value' : 'key']).toBe(text))
+    }
+    expect(editor.state.doc.firstChild!.child(1).attrs).toMatchObject({ key: 'any key', value: 'a longer value' })
+    expect(editor.state.doc.firstChild!.child(2).attrs.value).toBe('two')
+  } finally {
+    root.unmount()
+    editor.destroy()
+    host.remove()
+  }
+})
+
+const extensions = [StarterKit.configure({ document: false, undoRedo: false }), NoteDocument, Archetype, InlinePair]
+
+it('allows only one leading pair group, keeps a body and never fills a blank document with metadata', () => {
+  const schema = getSchema(extensions)
+  const { doc, paragraph, archetype, inlinePair } = schema.nodes
+  const pair = inlinePair.create({ key: 'anything', value: 'any value' })
+  const row = archetype.createChecked(null, [pair, pair])
+  const body = paragraph.createChecked(null, [schema.text('prefix'), pair, schema.text('suffix')])
+  expect(doc.createAndFill()!.toString()).toBe('doc(paragraph)')
+  expect(() => doc.createChecked(null, [body])).not.toThrow()
+  expect(() => doc.createChecked(null, [row, body, body])).not.toThrow()
+  for (const nodes of [[row], [body, row], [row, row, body], [pair, body]]) {
+    expect(() => doc.createChecked(null, nodes)).toThrow()
+  }
+  for (const nodes of [[], [body], [schema.text('x')]]) expect(() => archetype.createChecked(null, nodes)).toThrow()
+  const legacy = new Y.Doc()
+  legacy.getXmlFragment('default').push([new Y.XmlElement('keyValuePair')])
+  expect(findUnknownSchemaContent(legacy.getXmlFragment('default'), schema).nodes).toEqual(['keyValuePair'])
+  legacy.destroy()
+})
+
+it('adds a header explicitly without replacing the body and allows another pair', () => {
+  const editor = new Editor({ extensions, content: '<p>Example</p>' })
+  try {
+    insertArchetype(editor)
+    insertArchetype(editor)
+    expect(editor.state.doc.toString()).toBe('doc(archetype(inlinePair), paragraph("Example"))')
+    editor.view.dom.querySelector<HTMLButtonElement>('[aria-label="Add pair"]')!.click()
+    expect(editor.state.doc.firstChild!.childCount).toBe(2)
+  } finally { editor.destroy() }
+})
+
+it('opens a saved ordinary Yjs document without generating an update', async () => {
+  const doc = new Y.Doc()
+  const p = new Y.XmlElement('paragraph')
+  doc.getXmlFragment('default').push([p])
+  p.insert(0, [new Y.XmlText('Existing')])
+  const before = Y.encodeStateAsUpdate(doc)
+  const changed = vi.fn()
+  doc.on('update', changed)
+  const editor = new Editor({ extensions: [...extensions,
+    NoteUniqueID.configure({ types: ['paragraph'], attributeName: 'quantaId' }),
+    Collaboration.configure({ document: doc })] })
+  try {
+    await new Promise(resolve => setTimeout(resolve, 30))
+    expect(editor.getText()).toBe('Existing')
+    expect(changed).not.toHaveBeenCalled()
+    expect(Y.encodeStateAsUpdate(doc)).toEqual(before)
+    editor.commands.insertContentAt(editor.state.doc.content.size, { type: 'paragraph' })
+    expect(editor.state.doc.lastChild!.attrs.quantaId).toBeTruthy()
+  } finally { editor.destroy(); doc.destroy() }
+})

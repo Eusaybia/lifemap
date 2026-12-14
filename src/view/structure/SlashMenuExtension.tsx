@@ -8,6 +8,7 @@ import tippy, { Instance as TippyInstance } from 'tippy.js'
 import { motion } from 'framer-motion'
 import { PluginKey } from '@tiptap/pm/state'
 import { Editor } from '@tiptap/core'
+import { insertArchetype } from './Archetype'
 import { FlowSwitch, Option } from './FlowSwitch'
 import { playUiSound } from '../../utils/utils'
 import { promptAndUploadImage } from '../content/image-upload'
@@ -170,6 +171,22 @@ export const getCanvas3DSlashMenuItems = (): Canvas3DSlashMenuItem[] => {
 export const getSlashMenuItems = (editor: Editor): SlashMenuItem[] => {
   return [
     // Structure
+    {
+      id: 'archetype',
+      title: 'Archetype',
+      description: 'Add a row at the top of the note',
+      emoji: '▤',
+      keywords: ['archetype'],
+      action: insertArchetype,
+    },
+    {
+      id: 'pair',
+      title: 'Pair',
+      description: 'Insert a key and value here',
+      emoji: '∶',
+      keywords: ['pair', 'property'],
+      action: editor => { insertFirstAvailableInlineNode(editor, ['inlinePair']) },
+    },
     {
       id: 'columns-2',
       title: '2 Columns',
