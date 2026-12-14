@@ -39,7 +39,12 @@
   }
 
   h1 { font-size: 1.6em; }
-  h2 { font-size: 1.3em; }
+  h2 {
+    font-size: 1.3em;
+    text-decoration-line: underline;
+    text-decoration-thickness: 0.065em;
+    text-underline-offset: 0.18em;
+  }
   h3 { font-size: 1.1em; }
   h4 { font-size: 1em; }
 
