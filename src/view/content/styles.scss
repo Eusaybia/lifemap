@@ -29,20 +29,22 @@
     line-height: 1.35;
   }
 
-  h1 {
-    margin: 0em 0;
-    font-family: 'EB Garamond';
+  // Body headings only. The note title above an archetype has its own style.
+  :is(h1, h2, h3, h4) {
+    font-family: 'Inter', sans-serif;
+    font-weight: 600;
+    line-height: 1.25;
+    margin: 0;
+
+    &:not(:first-child) {
+      margin-top: var(--section-gap);
+    }
   }
 
-  h2 {
-    margin: 0em 0;
-    font-family: 'EB Garamond';
-  }
-
-  h3 {
-    margin: 0em 0;
-    font-family: 'Inter';
-  }
+  h1 { font-size: 1.6em; --section-gap: 1.2em; }
+  h2 { font-size: 1.3em; --section-gap: 1em; }
+  h3 { font-size: 1.1em; --section-gap: 0.8em; }
+  h4 { font-size: 1em; --section-gap: 0.6em; }
 
   /* List styles (aligned with TipTap ListItem demo) */
   ul,
