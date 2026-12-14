@@ -92,3 +92,30 @@ it('opens a saved ordinary Yjs document without generating an update', async () 
     expect(editor.state.doc.lastChild!.attrs.quantaId).toBeTruthy()
   } finally { editor.destroy(); doc.destroy() }
 })
+
+it('keeps the title and person row when the header is deleted, moved or replaced', () => {
+  const title = { type: 'title', content: [{ type: 'text', text: 'Example' }] }
+  const row = { type: 'archetype', content: [{ type: 'inlinePair', attrs: { key: 'archetype', value: 'person' } }] }
+  const body = { type: 'paragraph', content: [{ type: 'text', text: 'Body' }] }
+  const editor = new Editor({ extensions, content: { type: 'doc', content: [title, row, body] } })
+  try {
+    const original = editor.state.doc
+    expect(original.firstChild!.type.name).toBe('title')
+    expect(original.firstChild!.type.allowsMarkType(editor.schema.marks.bold)).toBe(false)
+    const end = original.child(0).nodeSize + original.child(1).nodeSize
+    for (const [from, to] of [[0, end], [0, original.child(0).nodeSize], [original.child(0).nodeSize, end]]) {
+      editor.commands.deleteRange({ from, to })
+      expect(editor.state.doc.eq(original)).toBe(true)
+    }
+    editor.view.dispatch(editor.state.tr.setNodeMarkup(original.child(0).nodeSize + 1, undefined, { key: 'archetype', value: 'other' }))
+    expect(editor.state.doc.eq(original)).toBe(true)
+    editor.commands.clearContent()
+    editor.commands.setContent({ type: 'doc', content: [row, body] })
+    expect(editor.state.doc.eq(original)).toBe(true)
+    expect(() => original.type.createChecked(null, [original.child(2), original.child(0), original.child(1)])).toThrow()
+    editor.view.dispatch(editor.state.tr.insertText('!', 2))
+    expect(editor.state.doc.firstChild!.textContent).toBe('E!xample')
+    editor.commands.insertContentAt(editor.state.doc.content.size, body)
+    expect(editor.state.doc.childCount).toBe(4)
+  } finally { editor.destroy() }
+})
