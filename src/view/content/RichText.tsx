@@ -50,6 +50,7 @@ import { AutoLocationTaggingExtension } from './AutoLocationTaggingExtension'
 import { TemporalEntityAutotaggingExtension } from './TemporalEntityAutotaggingExtension'
 import { TemporalRelationAutotaggingExtension } from './TemporalRelationAutotaggingExtension'
 import { ConnectionsExtension } from './ConnectionsExtension'
+import { PersonScanExtension } from './PersonScanExtension'
 import { PeopleMention, PersonNode } from './PeopleMention'
 import { HashtagMention, HashtagNode } from './HashtagMention'
 import { MeritDemeritMention, MeritDemeritNode } from './MeritDemeritMention'
@@ -1035,6 +1036,7 @@ export const customExtensions: Extensions = [
   // People mentions - triggered by % for person insertion (Jane Doe, Alex Chen, etc.)
   PersonNode,
   PeopleMention,
+  PersonScanExtension,
   // Hashtag mentions - triggered by # for tagging content
   HashtagNode,
   HashtagMention,
