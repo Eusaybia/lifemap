@@ -1,3 +1,4 @@
+import { Model3DExtension } from './Model3DExtension'
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
@@ -40,7 +41,7 @@ it('keeps pairs inline and edits each field independently without admitting the 
   }
 })
 
-const extensions = [StarterKit.configure({ document: false, undoRedo: false }), NoteDocument, Archetype, InlinePair]
+const extensions = [StarterKit.configure({ document: false, undoRedo: false }), NoteDocument, Archetype, InlinePair, Model3DExtension]
 
 it('allows only one leading pair group, keeps a body and never fills a blank document with metadata', () => {
   const schema = getSchema(extensions)
@@ -117,5 +118,30 @@ it('keeps the title and person row when the header is deleted, moved or replaced
     expect(editor.state.doc.firstChild!.textContent).toBe('E!xample')
     editor.commands.insertContentAt(editor.state.doc.content.size, body)
     expect(editor.state.doc.childCount).toBe(4)
+  } finally { editor.destroy() }
+})
+
+it('allows an empty model above a protected definition title and retains the heading when the model is removed', () => {
+  const model = { type: 'model3D' }
+  const title = { type: 'title', content: [{ type: 'text', text: 'Example' }] }
+  const row = { type: 'archetype', content: [{ type: 'inlinePair', attrs: { key: 'archetype', value: 'archetype' } }] }
+  const body = { type: 'paragraph' }
+  const editor = new Editor({ extensions, content: { type: 'doc', content: [model, title, row, body] } })
+  try {
+    const original = editor.state.doc
+    original.check()
+    expect(original.firstChild!.attrs.src).toBe('')
+    expect(editor.view.dom.querySelector('.definition-title')?.textContent).toBe('Example')
+    editor.commands.clearContent()
+    editor.view.dispatch(editor.state.tr.insertText('\n', 3))
+    expect(editor.state.doc.eq(original)).toBe(true)
+    editor.commands.deleteRange({ from: 1, to: 1 + original.child(1).nodeSize })
+    expect(editor.state.doc.child(1).type.name).toBe('title')
+    editor.view.dispatch(editor.state.tr.insertText('Example', 2))
+    editor.commands.deleteRange({ from: 0, to: 1 })
+    expect(editor.state.doc.firstChild!.type.name).toBe('title')
+    expect(editor.view.dom.querySelector('.definition-title')?.textContent).toBe('Example')
+    editor.commands.setContent({ type: 'doc', content: [row, body] })
+    expect(editor.state.doc.firstChild!.type.name).toBe('title')
   } finally { editor.destroy() }
 })

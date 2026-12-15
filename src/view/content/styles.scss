@@ -29,16 +29,27 @@
     line-height: 1.35;
   }
 
+  [data-note-title]:not(.definition-title) {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: white;
+    white-space: nowrap;
+    overflow-x: auto;
+    font: 400 16px/24px ui-sans-serif, system-ui, sans-serif;
+    margin-bottom: 20px;
+  }
+
   // A common line box keeps H2 and H3 on the same rhythm. Use rem
   // gaps so the font size cannot change the distance to the next row.
-  &[contenteditable] :is(h1, h2, h3, h4) {
+  &[contenteditable] :is(h1, h2, h3, h4, .definition-title) {
     font-family: 'Inter', sans-serif;
     font-weight: 600;
     line-height: max(1.25em, 1.625rem);
     margin: 1.25rem 0 0.375rem;
   }
 
-  h1 { font-size: 1.6em; }
+  h1, .definition-title { font-size: 1.6em; }
   h2 {
     font-size: 1.3em;
     text-decoration-line: underline;

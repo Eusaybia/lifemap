@@ -1,4 +1,5 @@
 import { Node, type Editor } from '@tiptap/core'
+import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { Plugin } from '@tiptap/pm/state'
 import type { Node as DocNode } from '@tiptap/pm/model'
 import Document from '@tiptap/extension-document'
@@ -8,30 +9,46 @@ import Document from '@tiptap/extension-document'
 export const NoteTitle = Node.create({
   name: 'title', content: 'text*', marks: '', isolating: true,
   parseHTML: () => [{ tag: 'div[data-note-title]' }],
-  renderHTML: () => ['div', { 'data-note-title': '', style:
-    'position:sticky;top:0;z-index:1;background:white;white-space:nowrap;overflow-x:auto;font:400 16px/24px ui-sans-serif,system-ui,sans-serif;margin-bottom:20px' }, 0],
+  renderHTML: () => ['div', { 'data-note-title': '' }, 0],
 })
 
-function titledPerson(doc: DocNode) {
-  if (doc.firstChild?.type.name !== 'title') return false
-  const header = doc.maybeChild(1)
-  if (header?.type.name !== 'archetype') return false
-  const kind = header.content.content.find(pair => String(pair.attrs.key).trim().toLowerCase() === 'archetype')
-  return String(kind?.attrs.value).trim().toLowerCase() === 'person'
+function titledHeader(doc: DocNode) {
+  const model = doc.firstChild?.type.name === 'model3D' ? doc.firstChild : null
+  const index = model ? 1 : 0
+  const title = doc.maybeChild(index)
+  if (title?.type.name !== 'title') return
+  const header = doc.maybeChild(index + 1)
+  if (header?.type.name !== 'archetype') return
+  const pair = header.content.content.find(node => String(node.attrs.key).trim().toLowerCase() === 'archetype')
+  return { title, offset: model?.nodeSize ?? 0, kind: String(pair?.attrs.value).trim().toLowerCase() }
 }
 
-// Keep the original shapes valid. Protect a titled person on edit instead
-// of filling in required nodes during load of a legacy document.
+// Keep the model branch explicit. A leading model3D? makes createAndFill
+// choose a title instead of a paragraph for blank documents.
+// Retain the legacy alternatives. Only protect a header once authored,
+// so opening an untitled Yjs document never requires a repair transaction.
 export const NoteDocument = Document.extend({
-  content: 'block+ | archetype block+ | title archetype block+',
+  content: 'block+ | archetype block+ | title archetype block+ | model3D title archetype block+',
   addExtensions: () => [NoteTitle],
   addProseMirrorPlugins() {
     return [new Plugin({
+      props: {
+        decorations({ doc }) {
+          const header = titledHeader(doc)
+          if (header?.kind !== 'archetype') return null
+          const { offset, title } = header
+          return DecorationSet.create(doc, [Decoration.node(offset, offset + title.nodeSize, {
+            class: 'definition-title', role: 'heading', 'aria-level': '1',
+          })])
+        },
+      },
       filterTransaction(tr, state) {
         if (!tr.docChanged) return true
-        const title = tr.doc.firstChild
-        if (title?.type.name === 'title' && /[\r\n]/.test(title.textContent)) return false
-        return !titledPerson(state.doc) || titledPerson(tr.doc)
+        const next = titledHeader(tr.doc)
+        if (next && /[\r\n]/.test(next.title.textContent)) return false
+        if (next?.offset && next.kind !== 'archetype') return false
+        const kind = titledHeader(state.doc)?.kind
+        return (kind !== 'person' && kind !== 'archetype') || next?.kind === kind
       },
     })]
   },
@@ -75,7 +92,7 @@ export const Archetype = Node.create({
 })
 
 export function insertArchetype(editor: Editor) {
-  if (['title', 'archetype'].includes(editor.state.doc.firstChild?.type.name ?? '')) return
+  if (titledHeader(editor.state.doc) || ['title', 'archetype'].includes(editor.state.doc.firstChild?.type.name ?? '')) return
   editor.commands.insertContentAt(0, {
     type: 'archetype', content: [{ type: 'inlinePair', attrs: { key: 'archetype', value: '' } }],
   }, { updateSelection: false })
