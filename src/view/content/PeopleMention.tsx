@@ -34,6 +34,12 @@ const slugifyPersonName = (value: string): string =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
 
+/** The note that is a person's own page; the same name gives the same note from any tag in any note. */
+export const personNoteSlug = (name: string): string => `person-${slugifyPersonName(name) || 'person'}`
+
+/** Asked of the host when a tag is clicked; a host that opens the person's page cancels it, and the card stays shut. */
+export const OPEN_PERSON_EVENT = 'lifemap:open-person'
+
 const createCustomPerson = (name: string): Person => {
   const normalizedName = normalizePersonName(name)
   const slug = slugifyPersonName(normalizedName) || 'person'
@@ -143,6 +149,10 @@ const PersonNodeView = ({ node, selected }: NodeViewProps) => {
   const handleClick = (e: React.MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
+
+    // Sent from the tag, so the host knows which page it was clicked in.
+    const open = new CustomEvent(OPEN_PERSON_EVENT, { bubbles: true, cancelable: true, detail: { id: attrs.id, name, attrs } })
+    if (tagRef.current && !tagRef.current.dispatchEvent(open)) return
 
     if (tagRef.current && !isExpanded) {
       const rect = tagRef.current.getBoundingClientRect()
