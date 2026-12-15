@@ -132,6 +132,8 @@ PeopleList.displayName = 'PeopleList'
 
 const PersonNodeView = ({ node, selected }: NodeViewProps) => {
   const [isExpanded, setIsExpanded] = useState(false)
+  const [createPage, setCreatePage] = useState<(() => Promise<void>) | null>(null)
+  const [creation, setCreation] = useState<'idle' | 'pending' | 'failed'>('idle')
   const tagRef = useRef<HTMLSpanElement>(null)
   const popoverRef = useRef<HTMLDivElement>(null)
   const [popoverPosition, setPopoverPosition] = useState({ top: 0, left: 0 })
@@ -151,14 +153,19 @@ const PersonNodeView = ({ node, selected }: NodeViewProps) => {
     e.stopPropagation()
 
     // Sent from the tag, so the host knows which page it was clicked in.
-    const open = new CustomEvent(OPEN_PERSON_EVENT, { bubbles: true, cancelable: true, detail: { id: attrs.id, name, attrs } })
+    // A host can offer creation only when it has no existing page to open.
+    // Keep this action on the card, never in the stored mention attributes.
+    const detail = { id: attrs.id, name, attrs, createPage: undefined as (() => Promise<void>) | undefined }
+    const open = new CustomEvent(OPEN_PERSON_EVENT, { bubbles: true, cancelable: true, detail })
     if (tagRef.current && !tagRef.current.dispatchEvent(open)) return
 
+    setCreatePage(() => detail.createPage ?? null)
+    setCreation('idle')
     if (tagRef.current && !isExpanded) {
       const rect = tagRef.current.getBoundingClientRect()
       setPopoverPosition({
-        top: rect.bottom + 8,
-        left: rect.left,
+        top: detail.createPage && rect.bottom + 330 > window.innerHeight ? Math.max(4, rect.top - 330) : rect.bottom + 8,
+        left: detail.createPage ? Math.max(4, Math.min(rect.left, window.innerWidth - 360)) : rect.left,
       })
     }
 
@@ -331,6 +338,23 @@ const PersonNodeView = ({ node, selected }: NodeViewProps) => {
                 </div>
               </div>
             </div>
+            {createPage && (
+              <button type="button" disabled={creation === 'pending'}
+                style={{ width: '100%', padding: '12px', background: '#fff', color: '#1f2937', border: 0, borderTop: '1px solid #e5e7eb', font: '500 14px Inter, sans-serif', cursor: 'pointer' }}
+                onClick={async e => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  setCreation('pending')
+                  try {
+                    await createPage()
+                    setIsExpanded(false)
+                  } catch {
+                    setCreation('failed')
+                  }
+                }}>
+                {creation === 'pending' ? 'Creating…' : creation === 'failed' ? 'Could not create page. Retry' : 'Create page'}
+              </button>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
