@@ -153,10 +153,11 @@ const Standalone3DViewport: React.FC<Standalone3DViewportProps> = ({ attrs }) =>
 
     const init = async () => {
       try {
-        const [THREE, { GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
+        const [THREE, { GLTFLoader }, { MeshoptDecoder }, { RoomEnvironment }] = await Promise.all([
           import('three'),
           import('three/examples/jsm/loaders/GLTFLoader.js'),
           import('three/examples/jsm/libs/meshopt_decoder.module.js'),
+          import('three/examples/jsm/environments/RoomEnvironment.js'),
         ])
         if (disposed) return
 
@@ -194,6 +195,7 @@ const Standalone3DViewport: React.FC<Standalone3DViewportProps> = ({ attrs }) =>
           camera.updateProjectionMatrix()
           renderer.setSize(w, h, false)
           renderer.render(scene, camera)
+          canvas.dispatchEvent(new Event('lifemap-model-frame'))
         }
 
         const fallback = resolveFallbackModelUrl(attrs.src)
@@ -261,6 +263,16 @@ const Standalone3DViewport: React.FC<Standalone3DViewportProps> = ({ attrs }) =>
         content.position.set(-center.x * scale, -center.y * scale, -center.z * scale)
         modelRoot.add(content)
 
+        // A same-origin paper lens can light the actual loaded meshes. Keep
+        // the preview and orbit controls independent of any particular host.
+        const lifetime = new AbortController()
+        const announce = () => canvas.dispatchEvent(new CustomEvent('lifemap-model-ready', {
+          bubbles: true,
+          detail: { THREE, RoomEnvironment, renderer, scene, camera, modelRoot, key, hemi, fill, renderFrame, signal: lifetime.signal },
+        }))
+        canvas.ownerDocument.addEventListener('lifemap-request-models', announce, { signal: lifetime.signal })
+        cleanupListeners.push(() => lifetime.abort())
+        announce()
         setStatus('ready')
         renderFrame()
 
