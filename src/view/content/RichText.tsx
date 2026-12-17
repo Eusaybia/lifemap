@@ -67,6 +67,7 @@ import { issue123DocumentState } from '../../../bugs/issue-123'
 import { QuantaFlowExtension } from '../structure/QuantaFlowExtension'
 import { Canvas3DExtension } from '../structure/Canvas3DExtension'
 import { Model3DExtension } from '../structure/Model3DExtension'
+import { EmbeddedNote, NoteMentionNode } from '../structure/EmbeddedNote'
 import { Text3DExtension } from '../structure/Text3DExtension'
 import { SlashMenuExtension } from '../structure/SlashMenuExtension'
 import { SpanGroupMark } from './SpanGroupMark'
@@ -1086,6 +1087,8 @@ export const customExtensions: Extensions = [
   HighlightImportantLinePlugin,
   Canvas3DExtension,
   Model3DExtension,
+  EmbeddedNote,
+  NoteMentionNode,
   Text3DExtension,
   SlashMenuExtension,
   // EmptyNodeCleanupExtension,

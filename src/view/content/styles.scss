@@ -601,13 +601,13 @@ body.call-mode-dimmed::before {
 }
 
 /* Links read as links: standard blue, underlined, pointer, and they open on click. */
-.ProseMirror a[href] {
+.ProseMirror a[href]:not(.note-mention) {
   color: #1a0dab;
   text-decoration: underline;
   cursor: pointer;
 }
 
-.ProseMirror a[href]:visited {
+.ProseMirror a[href]:not(.note-mention):visited {
   color: #681da8;
 }
 
