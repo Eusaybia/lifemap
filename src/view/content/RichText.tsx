@@ -20,10 +20,12 @@ import { Details, DetailsContent, DetailsSummary } from '@tiptap/extension-detai
 import { NoteUniqueID } from './NoteUniqueID'
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
 import js from 'highlight.js/lib/languages/javascript'
+import { createCoreLowlight } from './coreLowlight'
 import { throttle } from 'lodash'
 import { QuantaClass, QuantaType, TextSectionLens, RichTextT } from '../../core/Model'
 import TextAlign from '@tiptap/extension-text-align'
-import { ConvertNotesContext, AtlasKeyboardAccessoryFlowMenu, DocumentFlowMenu, FlowMenu } from '../structure/FlowMenu'
+import { ConvertNotesContext } from '../structure/FlowMenuShared'
+type FlowMenuModule = typeof import('../structure/FlowMenu')
 import { getSlashMenuItems } from '../structure/SlashMenuExtension'
 import {
   CURRENT_LIVE_VERSION_OPTION_ID,
@@ -64,7 +66,6 @@ import { EntityMention } from './EntityMention'
 import { CustomLink } from './Link'
 // LocationExtension removed - using LocationNode from LocationMention.tsx instead (supports pin emoji)
 import { generateUniqueID } from '../../utils/utils'
-import { issue123DocumentState } from '../../../bugs/issue-123'
 import { QuantaFlowExtension } from '../structure/QuantaFlowExtension'
 import { Canvas3DExtension } from '../structure/Canvas3DExtension'
 import { Model3DExtension } from '../structure/Model3DExtension'
@@ -83,7 +84,6 @@ import { Focus, Gapcursor, Placeholder, UndoRedo } from '@tiptap/extensions'
 import { FocusModePlugin } from '../plugins/FocusModePlugin'
 import { DocumentAttributeExtension, DocumentAttributes, defaultDocumentAttributes } from '../structure/DocumentAttributesExtension'
 import { motion } from 'framer-motion'
-import { SalesGuideTemplate } from './SalesGuideTemplate'
 import { getDailyScheduleTemplate } from './DailyScheduleTemplate'
 import { getLifeMappingMainTemplate } from './LifeMappingMainTemplate'
 import { Plugin, Transaction } from 'prosemirror-state'
@@ -853,56 +853,7 @@ import { backup } from '../../backend/backup'
 import { HighlightImportantLinePlugin } from './HighlightImportantLinePlugin'
 import { useEditorContext } from '../../contexts/EditorContext'
 
-const lowlightModule = (() => {
-  try {
-    // ARCHITECTURE DECISION: Resolve lowlight at runtime to support both export
-    // shapes used in this repo (root v3 -> createLowlight, lifemap v2 -> lowlight)
-    // without static named-export checks failing the client bundle.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    return require('lowlight') as Record<string, unknown>
-  } catch {
-    return {} as Record<string, unknown>
-  }
-})()
-
-const lowlight = (() => {
-  const maybeCreateLowlight = lowlightModule['createLowlight']
-  if (typeof maybeCreateLowlight === 'function') {
-    return (maybeCreateLowlight as () => unknown)()
-  }
-
-  const maybeLegacyLowlight = lowlightModule['lowlight']
-  if (
-    maybeLegacyLowlight &&
-    (
-      typeof (maybeLegacyLowlight as { register?: unknown }).register === 'function' ||
-      typeof (maybeLegacyLowlight as { registerLanguage?: unknown }).registerLanguage === 'function'
-    )
-  ) {
-    return maybeLegacyLowlight
-  }
-
-  throw new Error('Unsupported lowlight export shape')
-})()
-
-const registerLowlightLanguage = (instance: unknown, languageName: string, language: unknown) => {
-  const register = (instance as { register?: (name: string, syntax: unknown) => void }).register
-  if (typeof register === 'function') {
-    register(languageName, language)
-    return
-  }
-
-  const registerLanguage = (instance as { registerLanguage?: (name: string, syntax: unknown) => void }).registerLanguage
-  if (typeof registerLanguage === 'function') {
-    registerLanguage(languageName, language)
-    return
-  }
-
-  throw new Error('Lowlight instance does not support language registration')
-}
-
-registerLowlightLanguage(lowlight, 'javascript', js)
-registerLowlightLanguage(lowlight, 'js', js)
+const lowlight = createCoreLowlight({ javascript: js, js })
 
 export type textInformationType =  "string" | "jsonContent" | "yDoc" | "invalid";
 
@@ -1201,7 +1152,7 @@ export const MainEditor = (information: RichTextT, isQuanta: boolean, readOnly?:
     extensions: [...generatedOfficialExtensions, ClipboardImageUpload, ...editorCustomExtensions(isLocalFirst), ...agents],
     editable: !readOnly, // Only enable when mounted
     enableContentCheck: true, // Enable content validation
-    autofocus: 'end', // The cursor starts at the bottom of the note, so dictation and typing append by default
+    autofocus: (typeof window !== 'undefined' && (window.frameElement as HTMLElement | null)?.hasAttribute('data-embedded-parked')) ? false : 'end', // Keep cursor at bottom for active notes without stealing focus from parent while pre-warming parked frames
     editorProps: {
       attributes: {
         class: 'tiptap focus:outline-none',
@@ -1800,13 +1751,11 @@ const RichTextEditor = observer((props: RichTextProps & { onUnknownSchemaContent
     // Only apply template if URL ID matches stored ID
     if (newSalesGuideId === urlId && editor) {
       setTimeout(() => {
-        (editor as Editor)!.commands.setContent(SalesGuideTemplate);
-
-        // Mark template as applied
-      templateApplied.current = true;
-        
-        // Now safe to remove from sessionStorage
-        sessionStorage.removeItem('newSalesGuide');
+        void import('./SalesGuideTemplate').then(({ SalesGuideTemplate }) => {
+          (editor as Editor)!.commands.setContent(SalesGuideTemplate);
+          templateApplied.current = true;
+          sessionStorage.removeItem('newSalesGuide');
+        });
       }, 300);
     }
   }, [props.quanta?.id, editor, resolvedQuantaId]);
@@ -2975,13 +2924,44 @@ const RichTextEditor = observer((props: RichTextProps & { onUnknownSchemaContent
   }, [confirmNativeSnapshotRevert, editor, postNativeVersionHistoryStateSoon, requestNativeSnapshotPreview, resetNativeVersionPreview]);
 
   const convertNotes = React.useContext(ConvertNotesContext)
+  const useKeyboardAccessoryFlowMenu = urlParams?.get('flowMenuPlacement') === 'keyboardAccessory';
+  const hideFlowMenu = urlParams?.get('hideFlowMenu') === 'true' || useKeyboardAccessoryFlowMenu || isIOSEmbed;
+  const shouldEnableFlowMenu = !hideFlowMenu || (!!convertNotes && !useKeyboardAccessoryFlowMenu);
+  const [flowMenuMod, setFlowMenuMod] = React.useState<FlowMenuModule | null>(null);
+
+  // Load FlowMenu dynamically so embedded notes (which never render FlowMenu)
+  // avoid bundling/evaluating it, while mounting it directly (without an extra
+  // Suspense tick) only when no @-mention suggestion popup is active.
+  React.useEffect(() => {
+    if (!editor || (!shouldEnableFlowMenu && !useKeyboardAccessoryFlowMenu) || flowMenuMod) return;
+    let cancelled = false;
+    let loadedMod: FlowMenuModule | null = null;
+    const maybeMount = () => {
+      if (cancelled || !loadedMod) return;
+      const suggestionActive = Boolean(
+        editor.view?.dom?.querySelector('.suggestion') ||
+        document.querySelector('[data-tippy-root], [role="listbox"][aria-label="Link an entity"]')
+      );
+      if (!suggestionActive) setFlowMenuMod(loadedMod);
+    };
+    void import('../structure/FlowMenu').then((mod) => {
+      loadedMod = mod;
+      maybeMount();
+    });
+    editor.on('transaction', maybeMount);
+    return () => {
+      cancelled = true;
+      editor.off('transaction', maybeMount);
+    };
+  }, [editor, shouldEnableFlowMenu, useKeyboardAccessoryFlowMenu, flowMenuMod]);
+
   if (editor) {
     if (process.env.NODE_ENV === 'development') {
       // console.debug(editor.schema)
     }
 
-    const useKeyboardAccessoryFlowMenu = urlParams?.get('flowMenuPlacement') === 'keyboardAccessory';
-    const hideFlowMenu = urlParams?.get('hideFlowMenu') === 'true' || useKeyboardAccessoryFlowMenu || isIOSEmbed;
+    const LazyFlowMenu = flowMenuMod?.FlowMenu;
+    const LazyKeyboardAccessoryFlowMenu = flowMenuMod?.AtlasKeyboardAccessoryFlowMenu;
 
     return (
       <div
@@ -2992,14 +2972,14 @@ const RichTextEditor = observer((props: RichTextProps & { onUnknownSchemaContent
         {/* DocumentFlowMenu removed from here - Assuming it's rendered in a parent layout component */}
         {/* <DocumentFlowMenu editor={editor as Editor} /> */}
         <div style={{ width: '100%'}}>
-          {!hideFlowMenu || (convertNotes && !useKeyboardAccessoryFlowMenu) ? (
+          {shouldEnableFlowMenu && LazyFlowMenu ? (
             <div key={`bubbleMenu${props.quanta?.id}`}>
               {/* This menu floats above selected text or nodes */}
-              <FlowMenu editor={editor as Editor} textOnly={!!convertNotes} />
+              <LazyFlowMenu editor={editor as Editor} textOnly={!!convertNotes} />
             </div>
           ) : null}
-          {useKeyboardAccessoryFlowMenu ? (
-            <AtlasKeyboardAccessoryFlowMenu editor={editor as Editor} />
+          {useKeyboardAccessoryFlowMenu && LazyKeyboardAccessoryFlowMenu ? (
+            <LazyKeyboardAccessoryFlowMenu editor={editor as Editor} />
           ) : null}
           <div>
             <EditorContent editor={editor as Editor} />
@@ -3017,9 +2997,14 @@ const RichTextEditor = observer((props: RichTextProps & { onUnknownSchemaContent
 })
 
 export const issue123Example = () => {
+  const [doc, setDoc] = React.useState<JSONContent | null>(null)
+  React.useEffect(() => {
+    void import('../../../bugs/issue-123').then((m) => setDoc(m.issue123DocumentState))
+  }, [])
+  if (!doc) return null
   return (
     <RichText 
-      text={issue123DocumentState} 
+      text={doc}
       lenses={["text"]} 
     />
   )

@@ -76,6 +76,15 @@ export const getCollabToken = (roomName: string): Promise<string | null> => {
 }
 
 // Start minting before any editor mounts; the room only matters to the fallback.
-if (typeof window !== 'undefined' && !readCached()) {
+// Skip eager minting for local-only / embedded note frames which do not connect to Tiptap Cloud.
+const isLocalOnlyFrame = (): boolean => {
+  try {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('localNote') === 'true') return true
+    if (params.get('embeddedNote') === 'true' && params.get('cloudResult') !== 'true') return true
+  } catch {}
+  return false
+}
+if (typeof window !== 'undefined' && !isLocalOnlyFrame() && !readCached()) {
   void getCollabToken('')
 }

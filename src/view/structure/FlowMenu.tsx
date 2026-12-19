@@ -22,7 +22,6 @@ import { getSlashMenuItems } from "./SlashMenuExtension"
 import React, { CSSProperties, useCallback, useEffect, useState } from "react"
 import { copySelectedNodeToClipboard, getSelectedNode, getSelectedNodeType, logCurrentLens } from "../../utils/utils";
 import { defaultDocumentAttributes, DocumentAttributes, normalizeDocumentAttributes } from "./DocumentAttributesExtension";
-import { SalesGuideTemplate } from "../content/SalesGuideTemplate";
 import { backup, quantaBackup } from "../../backend/backup";
 import { yellow } from "@mui/material/colors";
 import { useEditorContext } from "../../contexts/EditorContext";
@@ -37,30 +36,8 @@ import {
     formatSnapshotVersionHistoryOptionLabel,
 } from "./SnapshotVersionHistory";
 
-export const flowMenuStyle = (allowScroll: boolean = true): React.CSSProperties => {
-    return {
-        boxSizing: "border-box",
-        flexShrink: 0,
-        width: "max-content",
-        height: "fit-content",
-        display: "flex",
-        flexDirection: "row",
-        justifyContent: "center",
-        alignItems: "center",
-        padding: "5px 15px 5px 15px",
-        boxShadow:
-            "0px 0.6021873017743928px 3.010936508871964px -0.9166666666666666px rgba(0, 0, 0, 0.14), 0px 2.288533303243457px 11.442666516217285px -1.8333333333333333px rgba(0, 0, 0, 0.13178), 0px 10px 50px -2.75px rgba(0, 0, 0, 0.1125)",
-        backgroundColor: `rgba(217, 217, 217, 0.20)`,
-        backdropFilter: `blur(12px)`,
-        overflow: allowScroll ? "scroll" : "visible",
-        zIndex: 1000,
-        alignContent: "center",
-        flexWrap: "nowrap",
-        gap: "10px",
-        borderRadius: "10px",
-        border: "1px solid var(--Light_Grey, rgba(221,221,221,0.75))"
-    }
-}
+import { flowMenuStyle, ConvertNotesContext } from "./FlowMenuShared"
+export { flowMenuStyle, ConvertNotesContext }
 
 type Action = (editor: Editor) => boolean
 
@@ -179,7 +156,6 @@ const Toast = ({ message, onClose }: { message: string; onClose: () => void }) =
     );
 };
 
-export const ConvertNotesContext = React.createContext<((editor: Editor) => void) | null>(null)
 
 // Memoize ActionSwitch to prevent re-renders if props haven't changed
 const ActionSwitch = React.memo((props: { 
@@ -664,7 +640,7 @@ const ActionSwitch = React.memo((props: {
                 <Option
                     value={"Replace page with 'Sales Guide' template"}
                     onClick={() => {
-                        props.editor.commands.setContent(SalesGuideTemplate);
+                        void import("../content/SalesGuideTemplate").then(({ SalesGuideTemplate }) => { props.editor.commands.setContent(SalesGuideTemplate); });
                     }}
                 >
                     <motion.div>
