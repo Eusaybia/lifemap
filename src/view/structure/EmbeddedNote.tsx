@@ -13,6 +13,7 @@ export type EmbeddedNoteProps = {
   paper: string | null
   selectPaper: (paper: string | null) => void
   selectNote: () => void
+  removeReference?: () => void
   selectLens: (lens: EmbeddedNoteProps['lens']) => void
 }
 export const EmbeddedNoteRenderer = createContext<ComponentType<EmbeddedNoteProps> | null>(null)
@@ -50,13 +51,23 @@ export function switchNoteLens(tr: Transaction, pos: number, lens: EmbeddedNoteP
   return false
 }
 
-function NoteView({ node, editor, getPos }: NodeViewProps) {
+function NoteView({ node, editor, getPos, deleteNode }: NodeViewProps) {
   const Renderer = useContext(EmbeddedNoteRenderer)
   const { noteId } = node.attrs
   const lens = node.attrs.lens ?? (node.isInline ? 'tag' : 'expanded')
   const selectNote = () => {
     const pos = getPos()
-    if (typeof pos === 'number') editor.chain().focus().setNodeSelection(pos).run()
+    if (typeof pos !== 'number') return
+    editor.commands.setNodeSelection(pos)
+    // Copy can arrive before Tiptap's deferred focus, especially across frames.
+    editor.view.focus()
+  }
+  const removeReference = () => {
+    if (!editor.isEditable || editor.isDestroyed) return
+    // The node view owns this occurrence. The current selection can be in
+    // another paragraph or even inside the referenced note's iframe.
+    deleteNode()
+    editor.view.focus()
   }
   const selectPaper = (paper: string | null) => {
     const pos = getPos()
@@ -71,7 +82,8 @@ function NoteView({ node, editor, getPos }: NodeViewProps) {
   return (
     <NodeViewWrapper as={node.isInline ? 'span' : 'div'} contentEditable={false} data-embedded-note="" style={{ display: lens === 'tag' ? 'inline' : 'block' }}>
       {Renderer && typeof noteId === 'string' && /^[a-zA-Z0-9_-]+$/.test(noteId)
-        ? <Renderer key={noteId} noteId={noteId} lens={lens} paper={node.attrs.paper} selectPaper={selectPaper} selectLens={selectLens} selectNote={selectNote} />
+        ? <Renderer key={noteId} noteId={noteId} lens={lens} paper={node.attrs.paper} selectPaper={selectPaper} selectLens={selectLens} selectNote={selectNote}
+            removeReference={editor.isEditable ? removeReference : undefined} />
         : <span>Embedded note unavailable</span>}
     </NodeViewWrapper>
   )
@@ -103,5 +115,17 @@ export const NoteMentionNode = EmbeddedNote.extend({
   inline: true,
   group: 'inline',
   addAttributes: () => ({ noteId: { default: null }, lens: { default: null }, paper: { default: null } }),
-  renderHTML: () => ['span', { 'data-note-mention': '' }, 'Embedded note'],
+  // Copy the reference only. Pasting never imports another editor's note body.
+  parseHTML: () => [{
+    tag: 'span[data-note-mention]',
+    getAttrs: element => {
+      const noteId = element.getAttribute('data-note-mention')
+      return noteId && /^[a-zA-Z0-9_-]+$/.test(noteId)
+        ? { noteId, paper: element.getAttribute('data-note-paper') } : false
+    },
+  }],
+  renderHTML: ({ node }) => ['span', {
+    'data-note-mention': node.attrs.noteId,
+    'data-note-paper': node.attrs.paper,
+  }, 'Embedded note'],
 })

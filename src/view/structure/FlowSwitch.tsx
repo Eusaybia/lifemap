@@ -1,3 +1,4 @@
+import { FlowLens } from './FlowMenuSkin'
 import './styles.scss'
 import { motion } from "framer-motion"
 import React from "react"
@@ -270,7 +271,9 @@ export const FlowSwitch = React.forwardRef<HTMLDivElement, FlowSwitchProps>((pro
         }, 300);
     }, [logDiagnostics, props.scrollToSelect, selectedIndex, validChildren]);
 
+    const Lens = React.useContext(FlowLens) ?? React.Fragment
     return (
+        <Lens>
         <motion.div className="flow-menu"
             key={props.disableAutoScroll || props.instantScrollToSelect ? "flow-switch-stable" : String(props.value)}
             ref={setRefs}
@@ -315,6 +318,7 @@ export const FlowSwitch = React.forwardRef<HTMLDivElement, FlowSwitchProps>((pro
             }}>
             {switchElements}
         </motion.div>
+        </Lens>
     )
 })
 

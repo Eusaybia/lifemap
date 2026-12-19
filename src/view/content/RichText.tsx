@@ -23,7 +23,7 @@ import js from 'highlight.js/lib/languages/javascript'
 import { throttle } from 'lodash'
 import { QuantaClass, QuantaType, TextSectionLens, RichTextT } from '../../core/Model'
 import TextAlign from '@tiptap/extension-text-align'
-import { AtlasKeyboardAccessoryFlowMenu, DocumentFlowMenu, FlowMenu } from '../structure/FlowMenu'
+import { ConvertNotesContext, AtlasKeyboardAccessoryFlowMenu, DocumentFlowMenu, FlowMenu } from '../structure/FlowMenu'
 import { getSlashMenuItems } from '../structure/SlashMenuExtension'
 import {
   CURRENT_LIVE_VERSION_OPTION_ID,
@@ -60,6 +60,7 @@ import { ToNotDoMention, ToNotDoMentionNode } from './ToNotDoMention'
 import { QuestionMention, QuestionMentionNode } from './QuestionMention'
 import { CommentMention, CommentMentionNode, insertCommentMentionAtRange } from './CommentMention'
 import { MotivationsMention, MotivationsMentionNode } from './MotivationsMention'
+import { EntityMention } from './EntityMention'
 import { CustomLink } from './Link'
 // LocationExtension removed - using LocationNode from LocationMention.tsx instead (supports pin emoji)
 import { generateUniqueID } from '../../utils/utils'
@@ -67,6 +68,7 @@ import { issue123DocumentState } from '../../../bugs/issue-123'
 import { QuantaFlowExtension } from '../structure/QuantaFlowExtension'
 import { Canvas3DExtension } from '../structure/Canvas3DExtension'
 import { Model3DExtension } from '../structure/Model3DExtension'
+import { NoteSearch } from '../structure/NoteSearch'
 import { EmbeddedNote, NoteMentionNode } from '../structure/EmbeddedNote'
 import { Text3DExtension } from '../structure/Text3DExtension'
 import { SlashMenuExtension } from '../structure/SlashMenuExtension'
@@ -1021,7 +1023,8 @@ export const customExtensions: Extensions = [
   //     suggestion: mentionSuggestionOptions,
   //   }
   // ),
-  // TimePoint mentions - triggered by @ for date insertion (Today, Tomorrow, etc.)
+  EntityMention,
+  // TimePoint mentions - triggered by & for date insertion (Today, Tomorrow, etc.)
   TimePointNode,
   VideoTimestampNode,
   TemporalFieldExtension,
@@ -1087,7 +1090,7 @@ export const customExtensions: Extensions = [
   HighlightImportantLinePlugin,
   Canvas3DExtension,
   Model3DExtension,
-  EmbeddedNote,
+  EmbeddedNote, NoteSearch,
   NoteMentionNode,
   Text3DExtension,
   SlashMenuExtension,
@@ -2971,6 +2974,7 @@ const RichTextEditor = observer((props: RichTextProps & { onUnknownSchemaContent
     };
   }, [confirmNativeSnapshotRevert, editor, postNativeVersionHistoryStateSoon, requestNativeSnapshotPreview, resetNativeVersionPreview]);
 
+  const convertNotes = React.useContext(ConvertNotesContext)
   if (editor) {
     if (process.env.NODE_ENV === 'development') {
       // console.debug(editor.schema)
@@ -2988,10 +2992,10 @@ const RichTextEditor = observer((props: RichTextProps & { onUnknownSchemaContent
         {/* DocumentFlowMenu removed from here - Assuming it's rendered in a parent layout component */}
         {/* <DocumentFlowMenu editor={editor as Editor} /> */}
         <div style={{ width: '100%'}}>
-          {!hideFlowMenu ? (
+          {!hideFlowMenu || (convertNotes && !useKeyboardAccessoryFlowMenu) ? (
             <div key={`bubbleMenu${props.quanta?.id}`}>
               {/* This menu floats above selected text or nodes */}
-              <FlowMenu editor={editor as Editor} />
+              <FlowMenu editor={editor as Editor} textOnly={!!convertNotes} />
             </div>
           ) : null}
           {useKeyboardAccessoryFlowMenu ? (

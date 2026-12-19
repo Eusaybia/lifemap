@@ -68,7 +68,7 @@ type LocationListRef = {
 // Popular Locations Database (with coordinates)
 // ============================================================================
 
-const POPULAR_LOCATIONS: Location[] = [
+export const POPULAR_LOCATIONS: Location[] = [
   // Australia
   { id: 'loc:sydney', name: 'Sydney', country: 'Australia', emoji: '📍', coords: [151.2093, -33.8688] },
   { id: 'loc:melbourne', name: 'Melbourne', country: 'Australia', emoji: '📍', coords: [144.9631, -37.8136] },
@@ -163,6 +163,14 @@ const fetchLocations = (query: string): Location[] => {
 // Location List Component (Dropdown UI)
 // ============================================================================
 
+export const locationAttrs = (location: Location) => ({
+  id: location.id,
+  label: `${location.emoji} ${location.name}`,
+  'data-name': location.name,
+  'data-country': location.country || '',
+  'data-coords': location.coords ? JSON.stringify(location.coords) : null,
+})
+
 const LocationList = forwardRef<LocationListRef, LocationListProps>((props, ref) => {
   const [selectedIndex, setSelectedIndex] = useState(0)
 
@@ -171,13 +179,7 @@ const LocationList = forwardRef<LocationListRef, LocationListProps>((props, ref)
 
     const location = props.items[index]
     
-    props.command({
-      id: location.id,
-      label: `${location.emoji} ${location.name}`,
-      'data-name': location.name,
-      'data-country': location.country || '',
-      'data-coords': location.coords ? JSON.stringify(location.coords) : null,
-    })
+    props.command(locationAttrs(location))
   }
 
   const upHandler = () => setSelectedIndex((selectedIndex + props.items.length - 1) % props.items.length)
@@ -810,7 +812,7 @@ export const LocationMention = Extension.create<LocationOptions>({
     return {
       HTMLAttributes: { class: 'location-mention' },
       suggestion: {
-        char: '!',  // Use ! for locations to avoid conflict with @ for timepoints
+        char: '!',
         allowSpaces: true,
         pluginKey: LocationPluginKey,
         items: ({ query }) => fetchLocations(query),

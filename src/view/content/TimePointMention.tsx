@@ -762,7 +762,7 @@ const getSolarTimePoints = (): TimePoint[] => {
   ]
 }
 
-const getTimePoints = (): TimePoint[] => {
+const getTimePoints = (includeSolar: boolean): TimePoint[] => {
   const now = new Date()
   const thisWeekRange = getThisWeekRangeForUser()
   const thisMonthRange = getThisMonthRangeForUser()
@@ -824,7 +824,7 @@ const getTimePoints = (): TimePoint[] => {
     // Lunar phase points (New Moon, Full Moon, First Quarter, etc.)
     ...getLunarPhasePoints(),
     // Time of day periods (Dawn, Morning, Noon, Afternoon, Dusk, Evening, Night)
-    ...getTimeOfDayPoints(),
+    ...(includeSolar ? getTimeOfDayPoints() : []),
   ]
 }
 
@@ -1283,9 +1283,8 @@ const parseTimeString = (query: string): TimePoint | null => {
 
 const isCustomTimePoint = (tp: TimePoint): boolean => tp.id.startsWith('timepoint:time-')
 
-const fetchTimePoints = (query: string): TimePoint[] => {
-  const timePoints = getTimePoints()
-  console.log('[TimePoint] fetchTimePoints called with query:', JSON.stringify(query))
+export const fetchTimePoints = (query: string, includeSolar = true): TimePoint[] => {
+  const timePoints = getTimePoints(includeSolar)
   if (!query) return sortTimePointsByLength(timePoints)
   
   const lowerQuery = query.toLowerCase()
@@ -1310,7 +1309,6 @@ const fetchTimePoints = (query: string): TimePoint[] => {
   // Try parsing as arbitrary time (e.g., "8:00am", "3pm", "14:30")
   const timePoint = parseTimeString(query)
   if (timePoint) {
-    console.log('[TimePoint] Matched time string:', timePoint)
     results = [timePoint]
   } else {
     // Special handling for lunar-related queries
@@ -1341,9 +1339,7 @@ const fetchTimePoints = (query: string): TimePoint[] => {
       
       if (results.length === 0) {
         // Try full date parsing (e.g., "6 August 2026", "August 6, 2026", "6 Aug")
-        console.log('[TimePoint] Trying full date parsing for:', query)
         const fullDateSuggestions = getFullDateSuggestions(query)
-        console.log('[TimePoint] Full date suggestions:', fullDateSuggestions)
         if (fullDateSuggestions.length > 0) {
           results = fullDateSuggestions
         } else if (/^[a-zA-Z]/.test(query)) {
@@ -1578,6 +1574,63 @@ const formatTimePointLabel = (tp: TimePoint): string => {
   return `${tp.emoji} ${formatDate(tp.date)}`
 }
 
+export function timePointAttrs(timePoint: TimePoint) {
+  let formattedDate: string = timePoint.label
+  const isWeekdayRecurring = isWeekdayTimePoint(timePoint)
+  // Architecture: recurring weekday tags should not serialize an epoch date.
+  const isAbstract = isAbstractTimePoint(timePoint) || isAbstractLunarPhase(timePoint) || isAbstractSeasonPoint(timePoint) || isRecurringDatePoint(timePoint) || isWeekdayRecurring || isTemplateTodayPoint(timePoint)
+
+  if (isAbstractTimePoint(timePoint)) {
+    if (timePoint.id === 'timepoint:daily') {
+      formattedDate = 'Daily'
+    } else if (timePoint.id === 'timepoint:someday') {
+      formattedDate = 'Some day'
+    } else if (timePoint.id === CURRENT_FOCUS_ID) {
+      formattedDate = 'Current Focus'
+    }
+  } else if (isWeekdayRecurring) {
+    formattedDate = timePoint.label
+  } else if (isAbstractLunarPhase(timePoint) || isAbstractSeasonPoint(timePoint)) {
+    formattedDate = timePoint.label // Just the concept name, no date
+  } else if (isRecurringDatePoint(timePoint)) {
+    formattedDate = `${timePoint.label} (every year)` // Recurring date, no specific year
+  } else if (isYearTimePoint(timePoint) || isMonthTimePoint(timePoint) || isFullDateTimePoint(timePoint)) {
+    formattedDate = timePoint.label
+  } else if (isThisWeekPoint(timePoint)) {
+    formattedDate = `This Week (${formatDateRange(getThisWeekRangeForUser())})`
+  } else if (isThisMonthPoint(timePoint)) {
+    formattedDate = `This Month (${formatDateRange(getThisMonthRangeForUser())})`
+  } else if (isThisSummerPoint(timePoint)) {
+    formattedDate = `This Summer (${formatDateRange(getThisSummerRangeForUser())})`
+  } else if (isTimeOfDayPoint(timePoint)) {
+    formattedDate = `${timePoint.label} (~${formatTime(timePoint.date)})`
+  } else if (isSolarTimePoint(timePoint)) {
+    formattedDate = `${timePoint.label} (~${formatTime(timePoint.date)})`
+  } else if (isTimeTimePoint(timePoint)) {
+    formattedDate = timePoint.label
+  } else if (isLunarPhasePoint(timePoint)) {
+    formattedDate = `${timePoint.label} (${formatDate(timePoint.date)})`
+  } else if (isTemplateTodayPoint(timePoint)) {
+    formattedDate = formatTemplateTodayLabel()
+  } else if (timePoint.id === 'timepoint:today') {
+    formattedDate = `Today (${formatDate(timePoint.date)})`
+  } else {
+    formattedDate = formatDate(timePoint.date)
+  }
+  const displayLabel = formatTimePointLabel(timePoint)
+  const relativeLabel = isTemplateTodayPoint(timePoint) ? formatTemplateTodayLabel() : timePoint.label
+  const auraAttributes = timePoint.aura ? toAuraDataAttributes(timePoint.aura) : {}
+
+  return {
+    id: timePoint.id,
+    label: displayLabel,
+    'data-date': isAbstract ? '' : timePoint.date.toISOString(),
+    'data-formatted': formattedDate,
+    'data-relative-label': relativeLabel,
+    ...auraAttributes,
+  }
+}
+
 const TimePointList = forwardRef<TimePointListRef, TimePointListProps>((props, ref) => {
   const [selectedIndex, setSelectedIndex] = useState(0)
 
@@ -1604,60 +1657,7 @@ const TimePointList = forwardRef<TimePointListRef, TimePointListProps>((props, r
     if (orderedItems.length === 0 || index >= orderedItems.length) return
 
     const timePoint = orderedItems[index]
-    let formattedDate: string = timePoint.label
-    const isWeekdayRecurring = isWeekdayTimePoint(timePoint)
-    // Architecture: recurring weekday tags should not serialize an epoch date.
-    const isAbstract = isAbstractTimePoint(timePoint) || isAbstractLunarPhase(timePoint) || isAbstractSeasonPoint(timePoint) || isRecurringDatePoint(timePoint) || isWeekdayRecurring || isTemplateTodayPoint(timePoint)
-    
-    if (isAbstractTimePoint(timePoint)) {
-      if (timePoint.id === 'timepoint:daily') {
-        formattedDate = 'Daily'
-      } else if (timePoint.id === 'timepoint:someday') {
-        formattedDate = 'Some day'
-      } else if (timePoint.id === CURRENT_FOCUS_ID) {
-        formattedDate = 'Current Focus'
-      }
-    } else if (isWeekdayRecurring) {
-      formattedDate = timePoint.label
-    } else if (isAbstractLunarPhase(timePoint) || isAbstractSeasonPoint(timePoint)) {
-      formattedDate = timePoint.label // Just the concept name, no date
-    } else if (isRecurringDatePoint(timePoint)) {
-      formattedDate = `${timePoint.label} (every year)` // Recurring date, no specific year
-    } else if (isYearTimePoint(timePoint) || isMonthTimePoint(timePoint) || isFullDateTimePoint(timePoint)) {
-      formattedDate = timePoint.label
-    } else if (isThisWeekPoint(timePoint)) {
-      formattedDate = `This Week (${formatDateRange(getThisWeekRangeForUser())})`
-    } else if (isThisMonthPoint(timePoint)) {
-      formattedDate = `This Month (${formatDateRange(getThisMonthRangeForUser())})`
-    } else if (isThisSummerPoint(timePoint)) {
-      formattedDate = `This Summer (${formatDateRange(getThisSummerRangeForUser())})`
-    } else if (isTimeOfDayPoint(timePoint)) {
-      formattedDate = `${timePoint.label} (~${formatTime(timePoint.date)})`
-    } else if (isSolarTimePoint(timePoint)) {
-      formattedDate = `${timePoint.label} (~${formatTime(timePoint.date)})`
-    } else if (isTimeTimePoint(timePoint)) {
-      formattedDate = timePoint.label
-    } else if (isLunarPhasePoint(timePoint)) {
-      formattedDate = `${timePoint.label} (${formatDate(timePoint.date)})`
-    } else if (isTemplateTodayPoint(timePoint)) {
-      formattedDate = formatTemplateTodayLabel()
-    } else if (timePoint.id === 'timepoint:today') {
-      formattedDate = `Today (${formatDate(timePoint.date)})`
-    } else {
-      formattedDate = formatDate(timePoint.date)
-    }
-    const displayLabel = formatTimePointLabel(timePoint)
-    const relativeLabel = isTemplateTodayPoint(timePoint) ? formatTemplateTodayLabel() : timePoint.label
-    const auraAttributes = timePoint.aura ? toAuraDataAttributes(timePoint.aura) : {}
-
-    props.command({
-      id: timePoint.id,
-      label: displayLabel,
-      'data-date': isAbstract ? '' : timePoint.date.toISOString(),
-      'data-formatted': formattedDate,
-      'data-relative-label': relativeLabel,
-      ...auraAttributes,
-    })
+    props.command(timePointAttrs(timePoint))
   }
 
   const upHandler = () => {
@@ -1908,7 +1908,7 @@ export const TemporalFieldExtension = Extension.create<TimePointOptions>({
     return {
       HTMLAttributes: { class: 'timepoint-mention' },
       suggestion: {
-        char: '@',
+        char: '&',
         allowSpaces: true, // Allow spaces for dates like "6 August 2026"
         pluginKey: TimePointPluginKey,
         items: ({ query }) => fetchTimePoints(query),

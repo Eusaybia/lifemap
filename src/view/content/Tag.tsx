@@ -1,10 +1,14 @@
+import { FlowLens } from '../structure/FlowMenuSkin'
 import { motion } from "framer-motion"
 import React from "react"
 import { black } from "../Theme"
 
 export const Tag = (props: { children: any, isLens?: boolean }) => {
 
+    const Surface = React.useContext(FlowLens)
+    const Lens = props.isLens && Surface ? Surface : React.Fragment
     return (
+        <Lens>
         <motion.div
             // TODO: Remove this style and make it the same as the mention css style
             style={
@@ -30,10 +34,11 @@ export const Tag = (props: { children: any, isLens?: boolean }) => {
                     border: "1px solid #BBBBBB"
                 }
             }
-            data-drag-handle
+            data-drag-handle={props.isLens && Surface ? undefined : true}
         >
             {props.children}
         </motion.div>
+        </Lens>
 
     )
 }

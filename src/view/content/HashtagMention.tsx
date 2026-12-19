@@ -88,6 +88,7 @@ export const POPULAR_HASHTAGS: Hashtag[] = [
   { id: 'tag:todo', label: 'todo', color: '#ef4444' },
   { id: 'tag:done', label: 'done', color: '#10b981' },
   { id: 'tag:active', label: 'active', color: '#3b82f6' },
+  { id: 'tag:inactive', label: 'inactive', color: '#737982' },
   { id: 'tag:inprogress', label: 'inprogress', color: '#f59e0b' },
   { id: 'tag:blocked', label: 'blocked', color: '#ef4444' },
   { id: 'tag:review', label: 'review', color: '#8b5cf6' },
@@ -169,7 +170,7 @@ const createCustomHashtag = (name: string, isNew: boolean = true): Hashtag => ({
   color: getColorForHashtag(name),
 })
 
-const toHashtagInsertAttrs = (hashtag: Hashtag) => ({
+export const toHashtagInsertAttrs = (hashtag: Hashtag) => ({
   id: hashtag.id.replace('tag:new-', 'tag:user-'),
   label: `#${hashtag.label}`,
   'data-tag': hashtag.label,

@@ -1373,7 +1373,8 @@
     border-color: #9ca3af;
   }
 
-  &.selected {
+  &.selected,
+  .ProseMirror-selectednode [data-embedded-note] > & {
     outline: 2px solid #6366f1;
     outline-offset: 1px;
   }
@@ -1449,4 +1450,30 @@
   .mapboxgl-popup-tip {
     display: none;
   }
+}
+
+.items.entity-list {
+  width: min(320px, 85vw);
+  max-height: min(290px, 65vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font: 14px/1.4 system-ui, sans-serif;
+  padding: 5px;
+  button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    width: 100%;
+    text-align: left;
+    padding: 6px 9px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    &:hover, &[aria-selected=true] { background: #edf2fa; }
+  }
+  span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  small { color: #586575; padding: 2px 5px; }
 }

@@ -1,3 +1,4 @@
+import { FlowMenuSkin, FlowLens } from './FlowMenuSkin'
 import { Editor, JSONContent, isNodeSelection, getAttributes } from "@tiptap/core"
 import { BubbleMenu } from "@tiptap/react/menus"
 import { RichTextCodeExample, customExtensions } from "../content/RichText"
@@ -178,12 +179,15 @@ const Toast = ({ message, onClose }: { message: string; onClose: () => void }) =
     );
 };
 
+export const ConvertNotesContext = React.createContext<((editor: Editor) => void) | null>(null)
+
 // Memoize ActionSwitch to prevent re-renders if props haven't changed
 const ActionSwitch = React.memo((props: { 
     selectedAction: string, 
     editor: Editor | null, 
     nodeType?: string,
 }) => {
+    const convert = React.useContext(ConvertNotesContext)
     // Return null if editor is not available yet
     if (!props.editor) {
         return null;
@@ -633,10 +637,15 @@ const ActionSwitch = React.memo((props: {
     return (
         <>
         <FlowSwitch
-            value={props.selectedAction}
+            value={convert && props.nodeType ? 'Convert to notes' : props.selectedAction}
             isLens
             testId={props.nodeType ? "node-actions" : "document-actions"}
         >
+            {convert && props.nodeType && (
+                <Option value="Convert to notes" onClick={() => { if (props.editor) convert(props.editor) }}>
+                    <motion.div>Convert to notes</motion.div>
+                </Option>
+            )}
             {isDevMode && (
                 <Option
                     value={"Copy node to clipboard"}
@@ -1662,6 +1671,7 @@ const FlowMenuContent = React.memo((props: {
     currentNodeType: string
     selectedAction?: string
 }) => {
+    const convert = React.useContext(ConvertNotesContext)
     const { font, fontSize, justification } = getFlowMenuEditorFormatting(props.editor)
     const selectedAction = props.selectedAction ?? "Insert 2 columns"
 
@@ -1686,11 +1696,13 @@ const FlowMenuContent = React.memo((props: {
                     'invalid': <>Uh oh, seems like the current node type is invalid, which means it's unsupported. Developer needs to support this node type.</>
                 }[props.currentNodeType] ?? <RichTextLoupe editor={props.editor} font={font} fontSize={fontSize} justification={justification} />
             }
+            <div style={{ display: 'flex', order: convert ? -1 : 0 }}>
             <ActionSwitch
                 editor={props.editor}
                 selectedAction={selectedAction}
                 nodeType={props.currentNodeType}
             />
+            </div>
         </div>
     )
 })
@@ -1852,7 +1864,8 @@ export const AtlasKeyboardAccessoryFlowMenu = (props: { editor: Editor }) => {
     )
 }
 
-export const FlowMenu = (props: { editor: Editor }) => {
+export const FlowMenu = (props: { editor: Editor; textOnly?: boolean }) => {
+    const skin = React.useContext(FlowMenuSkin)
     const elementRef = React.useRef<HTMLDivElement>(null);
 
     const selectedAction = "Insert 2 columns"
@@ -1909,15 +1922,16 @@ export const FlowMenu = (props: { editor: Editor }) => {
             editor={props.editor}
             options={{
                 strategy: "fixed",
-                placement: "top",
+                placement: props.textOnly ? "bottom" : "top",
                 offset: 24,
+                ...(props.textOnly && { flip: true, shift: { padding: 8 } }),
                 appendTo: () => document.body,
             }}
             // Show for both text selections AND node selections (portal, externalPortal, group, etc.)
             shouldShow={({ editor, state }) => {
                 const { selection } = state;
                 const hasSelection = !selection.empty || isNodeSelection(selection)
-                if (!hasSelection) return false
+                if (!hasSelection || (props.textOnly && (isNodeSelection(selection) || !state.doc.textBetween(selection.from, selection.to).trim()))) return false
 
                 // Architectural choice: only show the flow menu for the active
                 // editor (or when interacting with the menu itself) so multiple
@@ -1937,14 +1951,17 @@ export const FlowMenu = (props: { editor: Editor }) => {
             }}>
             <motion.div
                 ref={elementRef}
-                style={flowMenuStyle()}
+                style={props.textOnly ? { ...flowMenuStyle(), maxWidth: 'calc(100vw - 16px)', justifyContent: 'flex-start' } : flowMenuStyle()}
                 className="flow-menu"
+                {...skin?.bar}
             >
+                <FlowLens.Provider value={skin?.Lens ?? null}>
                 <FlowMenuContent
                     editor={props.editor}
                     currentNodeType={currentNodeType}
                     selectedAction={selectedAction}
                 />
+                </FlowLens.Provider>
             </motion.div>
         </BubbleMenu>
     )
