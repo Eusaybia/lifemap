@@ -1,7 +1,12 @@
 'use client'
 
 import './MentionList.scss'
+import { raisedPaperStyle } from '../structure/PaperSurface'
+import { EntityGrip, LensAnchor } from '../structure/EntityLens'
+import { audioLenses, AudioPreview } from './AudioLens'
 import React, { useEffect, useState, useCallback, useRef } from 'react'
+import { transcribeNewMemo } from './memo-transcription'
+import { voiceNoteDrop } from './voice-note-drop'
 import { Node, mergeAttributes } from '@tiptap/core'
 import { NodeViewWrapper, ReactNodeViewRenderer, NodeViewProps } from '@tiptap/react'
 import {
@@ -9,7 +14,6 @@ import {
   getLocalAudioBlob,
   pickAudioMimeType,
   storeLocalAudio,
-  uploadAudio,
 } from './voice-note-storage'
 
 // ============================================================================
@@ -25,12 +29,8 @@ import {
 // STORAGE ARCHITECTURE (see voice-note-storage.ts and the commit history):
 //   - Only a small *reference* lives in the node attrs, and therefore in Yjs:
 //       audioId   — stable key into the local IndexedDB cache
-//       remoteUrl — Vercel Blob URL, populated by a background upload
-//       duration  — seconds
-//       waveform  — spectrogram peaks (tiny array, fine to sync)
-//   - The audio bytes NEVER enter the document. They travel out-of-band: cached
-//     locally by audioId and uploaded to the cloud. Yjs converges the pointer;
-//     the storage layer converges the bytes, independently.
+//       duration and waveform — display metadata
+//   - Audio bytes stay in IndexedDB. Keep legacy remoteUrl metadata intact.
 //   - The 'recording' phase is device-local React state and is never written to
 //     the doc, so a live recording is not synced to collaborators and does not
 //     churn the CRDT. Only idle → (recorded + reference) is committed, in one
@@ -101,6 +101,22 @@ const peaksToBars = (peaks: number[]): number[] => {
   return bars
 }
 
+// Decode a copy for display only. Keep the original encoded file for playback.
+async function decodePeaks(blob: Blob) {
+  const context = new OfflineAudioContext(1, 1, 16000)
+  const decoded = await context.decodeAudioData(await blob.arrayBuffer())
+  const bars = flatLevels(0)
+  for (let channel = 0; channel < decoded.numberOfChannels; channel++) {
+    const samples = decoded.getChannelData(channel)
+    for (let i = 0; i < samples.length; i++) {
+      const bin = Math.floor(i * BAR_COUNT / samples.length)
+      bars[bin] = Math.max(bars[bin], Math.abs(samples[i]))
+    }
+  }
+  const max = Math.max(0.001, ...bars)
+  return bars.map(value => value / max)
+}
+
 const VoiceNoteNodeView: React.FC<NodeViewProps> = (props) => {
   const { node, updateAttributes, selected } = props
   const { status, audioId, remoteUrl, duration, waveform } = node.attrs
@@ -127,33 +143,49 @@ const VoiceNoteNodeView: React.FC<NodeViewProps> = (props) => {
   const effectiveStatus: 'idle' | 'recording' | 'recorded' =
     isRecording ? 'recording' : status === 'recorded' ? 'recorded' : 'idle'
 
-  const storedWaveform: number[] =
-    Array.isArray(waveform) && waveform.length ? waveform : flatLevels(0.4)
+  const Grip = React.useContext(EntityGrip)
+  // Existing recordings with the retired audio lens use the playable tag.
+  const { tag: lens, layout } = audioLenses.resolve(node.attrs.lens, 'tag')
+  // Playback progress rerenders the waveform. Keep the switch mounted with
+  // stable options so it cannot recenter during a wheel gesture.
+  const { editor, getPos } = props
+  const grip = React.useMemo(() => (
+    <Grip entityName="Audio" lens={lens} options={audioLenses.options} selectLens={value => {
+      const pos = getPos()
+      if (typeof pos === 'number' && editor.isEditable && value !== lens) {
+        editor.view.dispatch(editor.state.tr.setNodeAttribute(pos, 'lens', value))
+      }
+    }} />
+  ), [Grip, lens, editor, getPos])
+  const [peaks, setPeaks] = useState<number[]>([])
+  useEffect(() => {
+    audioElRef.current?.pause()
+    setIsPlaying(false)
+    setPlayProgress(0)
+  }, [lens, audioId])
 
-  // Resolve a playable source: local cache (by audioId) first, remoteUrl next.
+  // Prefer local audio. Legacy URLs are fetched only when the user presses play.
   useEffect(() => {
     let cancelled = false
     let objectUrl: string | null = null
     setResolvedSrc(null)
+    setPeaks([])
 
-    if (status === 'recorded' && (audioId || remoteUrl)) {
-      const resolve = async () => {
-        if (audioId) {
-          try {
-            const blob = await getLocalAudioBlob(audioId)
-            if (cancelled) return
-            if (blob) {
-              objectUrl = URL.createObjectURL(blob)
-              setResolvedSrc(objectUrl)
-              return
-            }
-          } catch {
-            // fall through to remoteUrl
-          }
+    if (status === 'recorded') {
+      const local = audioId ? getLocalAudioBlob(audioId).catch(() => null) : Promise.resolve(null)
+      local.then(async blob => {
+        if (cancelled) return
+        if (!blob) {
+          setResolvedSrc(remoteUrl || null)
+          return
         }
-        if (!cancelled && remoteUrl) setResolvedSrc(remoteUrl)
-      }
-      resolve()
+        objectUrl = URL.createObjectURL(blob)
+        setResolvedSrc(objectUrl)
+        const bars = await decodePeaks(blob)
+        if (!cancelled) setPeaks(bars)
+      }).catch(() => {
+        // A Web Audio decode failure still leaves the original playable URL available.
+      })
     }
 
     return () => {
@@ -203,27 +235,25 @@ const VoiceNoteNodeView: React.FC<NodeViewProps> = (props) => {
   }, [])
 
   // Shared finish path for both capture backends: cache bytes locally, commit
-  // the reference into the doc (single atomic Yjs write), then background-upload.
+  // the reference into the doc (single atomic Yjs write).
   const commitRecording = useCallback(
     (blob: Blob, recordedSeconds: number, peaks: number[]) => {
       const bars = peaksToBars(peaks)
       const newAudioId = `voice-note:${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 
       storeLocalAudio(newAudioId, blob)
+        .then(() => transcribeNewMemo(newAudioId))
         .catch(err => console.log('VoiceNote: local cache failed', err))
         .finally(() => {
           setIsRecording(false)
           updateAttributes({
             status: 'recorded',
             audioId: newAudioId,
+            remoteUrl: null,
             duration: Math.round(recordedSeconds),
             waveform: bars,
           })
         })
-
-      uploadAudio(newAudioId, blob)
-        .then(url => updateAttributes({ remoteUrl: url }))
-        .catch(err => console.log('VoiceNote: upload deferred', err?.message || err))
     },
     [updateAttributes],
   )
@@ -419,29 +449,42 @@ const VoiceNoteNodeView: React.FC<NodeViewProps> = (props) => {
 
   // Recorded: stored waveform + playback button + duration.
   return (
-    <NodeViewWrapper
-      as="span"
-      className={`pomodoro-node pomodoro-completed voice-note-node ${selected ? 'selected' : ''}`}
-      data-id={node.attrs.id}
-    >
-      <button
-        className="voice-note-play-btn"
-        onClick={handlePlayback}
-        title={isPlaying ? 'Pause playback' : 'Play recording'}
+    <LensAnchor inline={node.isInline} layout={layout}>
+      <span
+        className={`${layout === 'inline' ? 'note-mention' : 'pomodoro-node'} voice-note-node ${selected ? 'selected' : ''}`}
+        data-id={node.attrs.id}
+        data-audio-id={audioId}
+        data-audio-lens={lens}
+        aria-label={node.attrs.label || 'Voice memo'}
+        data-note-paper={layout === 'block' ? '' : undefined}
+        style={layout === 'inline'
+          ? undefined
+          : { ...raisedPaperStyle, display: 'flex', position: 'relative', background: '#fff',
+              padding: '16px 46px 16px 16px', margin: '16px 4px 24px', whiteSpace: 'normal', transition: 'none' }}
       >
-        {isPlaying ? (
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <rect x="6" y="6" width="12" height="12" rx="2" />
-          </svg>
-        ) : (
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <polygon points="5 3 19 12 5 21 5 3" />
-          </svg>
-        )}
-      </button>
-      <Spectrogram levels={storedWaveform} progress={isPlaying ? playProgress : 1} variant="recorded" />
-      {duration > 0 && <span className="voice-note-elapsed">{formatElapsed(duration)}</span>}
-    </NodeViewWrapper>
+        {lens !== 'tag' ? <AudioPreview lens={lens} audioId={audioId} /> : <>
+        <button
+          className="voice-note-play-btn"
+          disabled={!resolvedSrc}
+          onClick={handlePlayback}
+          title={isPlaying ? 'Pause playback' : 'Play recording'}
+        >
+          {isPlaying ? (
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="6" y="6" width="12" height="12" rx="2" />
+            </svg>
+          ) : (
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <polygon points="5 3 19 12 5 21 5 3" />
+            </svg>
+          )}
+        </button>
+        <Spectrogram levels={peaks.length ? peaks : Array.isArray(waveform) ? waveform : []} progress={isPlaying ? playProgress : 1} variant="recorded" />
+        {duration > 0 && <span className="voice-note-elapsed">{formatElapsed(duration)}</span>}
+        </>}
+        {grip}
+      </span>
+    </LensAnchor>
   )
 }
 
@@ -480,6 +523,11 @@ export const VoiceNoteNode = Node.create<VoiceNoteOptions>({
 
   addAttributes() {
     return {
+      lens: {
+        default: 'tag',
+        parseHTML: element => audioLenses.resolve(element.getAttribute('data-audio-lens'), 'tag').tag,
+        renderHTML: attrs => ({ 'data-audio-lens': audioLenses.resolve(attrs.lens, 'tag').tag }),
+      },
       label: {
         default: '',
         parseHTML: element => element.getAttribute('data-label'),
@@ -553,8 +601,18 @@ export const VoiceNoteNode = Node.create<VoiceNoteOptions>({
     ), displayText]
   },
 
+  addProseMirrorPlugins() {
+    return [voiceNoteDrop(this.editor)]
+  },
+
   addNodeView() {
-    return ReactNodeViewRenderer(VoiceNoteNodeView)
+    return ReactNodeViewRenderer(VoiceNoteNodeView, {
+      // Tiptap only recognizes a direct button target. A grip dot or play
+      // icon otherwise selects the atom and typing can replace the memo.
+      stopEvent: ({ event }) => event.target instanceof Element &&
+        !!event.target.closest('button, [role="button"], select') &&
+        !event.type.startsWith('drag') && event.type !== 'drop',
+    })
   },
 
   addCommands() {

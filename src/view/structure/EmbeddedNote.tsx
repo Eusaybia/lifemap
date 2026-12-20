@@ -3,13 +3,22 @@
 import React, { createContext, useContext, type ComponentType } from 'react'
 import { Plugin, type Transaction } from '@tiptap/pm/state'
 import { Node } from '@tiptap/core'
-import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react'
+import { ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react'
+
+import { defineLenses, LensAnchor } from './EntityLens'
+
+export const noteLenses = defineLenses([
+  { tag: 'aura', label: 'Aura view', layout: 'block' },
+  { tag: 'expanded', label: '2.5D Note', layout: 'block', raised: true },
+  { tag: 'flat', label: '2D Flat note', layout: 'block' },
+  { tag: 'tag', label: '1D Mention', layout: 'inline' },
+])
 
 // Only the owning application can resolve a reference. Shared previews and
 // editors without a local owner must never open a viewer's private note.
 export type EmbeddedNoteProps = {
   noteId: string
-  lens: 'expanded' | 'flat' | 'tag' | 'aura'
+  lens: typeof noteLenses.options[number]['tag']
   paper: string | null
   selectPaper: (paper: string | null) => void
   selectNote: () => void
@@ -54,7 +63,7 @@ export function switchNoteLens(tr: Transaction, pos: number, lens: EmbeddedNoteP
 function NoteView({ node, editor, getPos, deleteNode }: NodeViewProps) {
   const Renderer = useContext(EmbeddedNoteRenderer)
   const { noteId } = node.attrs
-  const lens = node.attrs.lens ?? (node.isInline ? 'tag' : 'expanded')
+  const { tag: lens, layout } = noteLenses.resolve(node.attrs.lens, node.isInline ? 'tag' : 'expanded')
   const selectNote = () => {
     const pos = getPos()
     if (typeof pos !== 'number') return
@@ -80,12 +89,12 @@ function NoteView({ node, editor, getPos, deleteNode }: NodeViewProps) {
     }
   }
   return (
-    <NodeViewWrapper as={node.isInline ? 'span' : 'div'} contentEditable={false} data-embedded-note="" style={{ display: lens === 'tag' ? 'inline' : 'block' }}>
+    <LensAnchor inline={node.isInline} layout={layout} data-embedded-note="">
       {Renderer && typeof noteId === 'string' && /^[a-zA-Z0-9_-]+$/.test(noteId)
         ? <Renderer key={noteId} noteId={noteId} lens={lens} paper={node.attrs.paper} selectPaper={selectPaper} selectLens={selectLens} selectNote={selectNote}
             removeReference={editor.isEditable ? removeReference : undefined} />
         : <span>Embedded note unavailable</span>}
-    </NodeViewWrapper>
+    </LensAnchor>
   )
 }
 

@@ -11,6 +11,7 @@ import { Editor } from '@tiptap/core'
 import { insertArchetype } from './Archetype'
 import { FlowSwitch, Option } from './FlowSwitch'
 import { playUiSound } from '../../utils/utils'
+import { chooseAudio } from '../content/voice-note-drop'
 import { promptAndUploadImage } from '../content/image-upload'
 
 // ============================================================================
@@ -224,6 +225,14 @@ export const getSlashMenuItems = (editor: Editor): SlashMenuItem[] => {
       action: (editor) => {
         editor.commands.setDetails()
       },
+    },
+    {
+      id: 'audio',
+      title: 'Audio',
+      description: 'Choose a recording from this device',
+      emoji: '🎙️',
+      keywords: ['audio', 'voice', 'memo', 'm4a', 'recording', 'upload'],
+      action: chooseAudio,
     },
     {
       id: 'image',

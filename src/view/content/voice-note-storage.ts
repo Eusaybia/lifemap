@@ -51,13 +51,13 @@ function extensionForMime(mime: string): string {
   return 'audio'
 }
 
-function openDB(): Promise<IDBDatabase> {
+function openDB(name: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
       reject(new Error('IndexedDB unavailable'))
       return
     }
-    const request = indexedDB.open(DB_NAME, DB_VERSION)
+    const request = indexedDB.open(name, DB_VERSION)
     request.onupgradeneeded = () => {
       const db = request.result
       if (!db.objectStoreNames.contains(STORE)) {
@@ -69,12 +69,12 @@ function openDB(): Promise<IDBDatabase> {
   })
 }
 
-export async function storeLocalAudio(audioId: string, blob: Blob): Promise<void> {
-  const db = await openDB()
+async function storeRecord(name: string, audioId: string, value: Blob | Transcript): Promise<void> {
+  const db = await openDB(name)
   try {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE, 'readwrite')
-      tx.objectStore(STORE).put(blob, audioId)
+      tx.objectStore(STORE).put(value, audioId)
       tx.oncomplete = () => resolve()
       tx.onerror = () => reject(tx.error)
       tx.onabort = () => reject(tx.error)
@@ -84,19 +84,27 @@ export async function storeLocalAudio(audioId: string, blob: Blob): Promise<void
   }
 }
 
-export async function getLocalAudioBlob(audioId: string): Promise<Blob | null> {
-  const db = await openDB()
+async function readRecord<T>(name: string, audioId: string): Promise<T | null> {
+  const db = await openDB(name)
   try {
-    return await new Promise<Blob | null>((resolve, reject) => {
+    return await new Promise<T | null>((resolve, reject) => {
       const tx = db.transaction(STORE, 'readonly')
       const request = tx.objectStore(STORE).get(audioId)
-      request.onsuccess = () => resolve((request.result as Blob) ?? null)
+      request.onsuccess = () => resolve((request.result as T) ?? null)
       request.onerror = () => reject(request.error)
     })
   } finally {
     db.close()
   }
 }
+
+// Separate database so older open tabs need no audio schema upgrade.
+const TRANSCRIPTS = 'kairos-voice-transcripts'
+export type Transcript = { startSeconds: number; text: string }[]
+export const storeLocalAudio = (id: string, blob: Blob) => storeRecord(DB_NAME, id, blob)
+export const getLocalAudioBlob = (id: string) => readRecord<Blob>(DB_NAME, id)
+export const storeTranscript = (id: string, segments: Transcript) => storeRecord(TRANSCRIPTS, id, segments)
+export const getTranscript = (id: string) => readRecord<Transcript>(TRANSCRIPTS, id)
 
 // Upload the *original* recording so the cloud copy is full quality. Returns
 // the public URL on success; throws when offline or unconfigured (callers treat

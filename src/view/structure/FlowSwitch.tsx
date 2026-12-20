@@ -247,7 +247,19 @@ export const FlowSwitch = React.forwardRef<HTMLDivElement, FlowSwitchProps>((pro
         }
         scrollTimeoutRef.current = setTimeout(() => {
             setIsUserScrolling(false);
-            const pendingIndex = pendingScrollSelectIndexRef.current
+            // A single wheel delta can cross the band before React commits
+            // isUserScrolling. Resolve the settled snap position directly.
+            let pendingIndex = pendingScrollSelectIndexRef.current
+            const container = flowSwitchContainerRef.current
+            if (container && props.scrollToSelect && !props.instantScrollToSelect) {
+                const bounds = container.getBoundingClientRect()
+                const center = bounds.top + bounds.height / 2
+                const index = switchElementsRefs.findIndex(ref => {
+                    const row = ref.current?.getBoundingClientRect()
+                    return row && row.top <= center && row.bottom >= center
+                })
+                pendingIndex = index < 0 || validChildren[index].props.value === resolvedValue ? null : index
+            }
             const pendingChild = pendingIndex !== null ? validChildren[pendingIndex] : null
 
             const pendingScrollHandler = getFlowSwitchScrollHandler(pendingChild)
@@ -269,7 +281,7 @@ export const FlowSwitch = React.forwardRef<HTMLDivElement, FlowSwitchProps>((pro
                 scrollTop: flowSwitchContainerRef.current?.scrollTop ?? null,
             })
         }, 300);
-    }, [logDiagnostics, props.scrollToSelect, selectedIndex, validChildren]);
+    }, [logDiagnostics, props.scrollToSelect, props.instantScrollToSelect, selectedIndex, validChildren, resolvedValue, switchElementsRefs]);
 
     const Lens = React.useContext(FlowLens) ?? React.Fragment
     return (
@@ -279,6 +291,7 @@ export const FlowSwitch = React.forwardRef<HTMLDivElement, FlowSwitchProps>((pro
             ref={setRefs}
             onScroll={handleScroll}
             onWheel={(event) => {
+                isProgrammaticScroll.current = false
                 event.stopPropagation()
             }}
             data-testid={props.testId}
