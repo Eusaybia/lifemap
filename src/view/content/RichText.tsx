@@ -45,6 +45,8 @@ import { CustomMention } from './Mention'
 import { TemporalFieldExtension, TimePointNode } from './TimePointMention'
 import { VideoTimestampNode, formatVideoTimestampLabel, readVideoTimestampSeconds } from './VideoTimestampMention'
 import { PomodoroNode } from './PomodoroNode'
+import { VideoNoteNode } from './VideoNoteNode'
+import { insertActiveTimestamp } from './videoPlayback'
 import { VoiceNoteNode } from './VoiceNoteNode'
 import { DurationExtension, DurationBadgeNode } from './DurationMention'
 import { LocationMention, LocationNode } from './LocationMention'
@@ -1026,6 +1028,7 @@ export const customExtensions: Extensions = [
   PomodoroNode,
   // Voice note - inline recorder that mirrors the pomodoro styling, but with a
   // red record circle that starts capture and a stop button while recording.
+  VideoNoteNode,
   VoiceNoteNode,
   DurationBadgeNode,
   DurationExtension,
@@ -2822,7 +2825,7 @@ const RichTextEditor = observer((props: RichTextProps & { onUnknownSchemaContent
     if (typeof window === 'undefined' || !editor) return;
 
     const handleNativeEditorCommand = (event: Event) => {
-      const detail = (event as CustomEvent<{ command?: string, seconds?: number | string, label?: string }>).detail;
+      const detail = (event as CustomEvent<{ command?: string, videoId?: string, seconds?: number | string, label?: string }>).detail;
       const command = detail?.command;
       const chain = (editor as Editor).chain().focus() as any;
 
@@ -2873,11 +2876,13 @@ const RichTextEditor = observer((props: RichTextProps & { onUnknownSchemaContent
       if (command === 'code') chain.toggleCode().run();
       if (command === 'paragraph') chain.setParagraph().run();
       if (command === 'videoTimestamp') {
+        if (detail?.seconds == null) { insertActiveTimestamp(editor as Editor); return; }
         const seconds = readVideoTimestampSeconds(detail?.seconds);
         chain.insertContent({
           type: 'videoTimestamp',
           attrs: {
             seconds,
+            videoId: detail?.videoId || null,
             label: detail?.label || formatVideoTimestampLabel(seconds),
           },
         }).run();

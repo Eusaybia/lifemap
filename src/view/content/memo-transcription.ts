@@ -27,36 +27,45 @@ function wave(samples: Float32Array) {
 }
 
 // A lens can unmount while Gemini is working. Rejoin the same request on return.
+export const progress = new Map<string, string>()
 export const activeTranscripts = new Map<string, Promise<Transcript>>()
 
 // Start only at creation. Rendering a saved or shared reference must never send it again.
 export const transcriptionErrors = new Map<string, string>()
-export function transcribeNewMemo(id: string) {
-  void transcribeMemo(id).catch(() => { /* The Transcript lens presents the error and retry action. */ })
+export function transcribeNewMemo(id: string, source?: Blob) {
+  void transcribeMemo(id, source).catch(() => { /* The Transcript lens presents the error and retry action. */ })
 }
 
-export function transcribeMemo(id: string) {
+export function transcribeMemo(id: string, source?: Blob) {
   const active = activeTranscripts.get(id)
   if (active) return active
   transcriptionErrors.delete(id)
-  const job = transcribe(id).catch(error => {
+  const job = transcribe(id, source).catch(error => {
     transcriptionErrors.set(id, error instanceof Error ? error.message : 'Transcription unavailable.')
     throw error
-  }).finally(() => activeTranscripts.delete(id))
+  }).finally(() => {
+    progress.delete(id)
+    activeTranscripts.delete(id)
+  })
   activeTranscripts.set(id, job)
+  window.dispatchEvent(new CustomEvent('media-transcribing', { detail: id }))
   return job
 }
 
-async function transcribe(id: string) {
-  const blob = await getLocalAudioBlob(id)
+async function transcribe(id: string, source?: Blob) {
+  const blob = source ?? await getLocalAudioBlob(id)
   if (!blob) throw new Error('This recording is unavailable on this device.')
   const rate = 16_000
-  const decoded = await new OfflineAudioContext(1, 1, rate).decodeAudioData(await blob.arrayBuffer())
+  const decoded = await decodeStream(id, blob)
   const channels = Array.from({ length: decoded.numberOfChannels }, (_, i) => decoded.getChannelData(i))
   const segments: Transcript = []
   // Bound each inline request below 4 MB. Times refer to real audio boundaries.
   const chunk = rate * 120
   for (let offset = 0; offset < decoded.length; offset += chunk) {
+    if (decoded.length > chunk) {
+      progress.set(id, 'Part ' + (1 + offset / chunk) + ' of ' + Math.ceil(decoded.length / chunk))
+      window.dispatchEvent(new CustomEvent('media-progress', { detail: id }))
+    }
     const mono = new Float32Array(Math.min(chunk, decoded.length - offset))
     for (const channel of channels) {
       for (let i = 0; i < mono.length; i++) mono[i] += channel[offset + i] / channels.length
@@ -74,4 +83,16 @@ async function transcribe(id: string) {
   if (!segments.length) throw new Error('No speech detected.')
   await storeTranscript(id, segments)
   return segments
+}
+
+// Share the in-flight decode, but release PCM as soon as consumers finish.
+const decoding = new Map<string, Promise<AudioBuffer>>()
+export function decodeStream(id: string, blob: Blob) {
+  const existing = decoding.get(id)
+  if (existing) return existing
+  const task = blob.arrayBuffer().then(bytes => new OfflineAudioContext(1, 1, 16000).decodeAudioData(bytes))
+    .catch(() => { throw new Error('No decodable audio track.') })
+    .finally(() => decoding.delete(id))
+  decoding.set(id, task)
+  return task
 }

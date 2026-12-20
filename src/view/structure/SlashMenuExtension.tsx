@@ -11,6 +11,7 @@ import { Editor } from '@tiptap/core'
 import { insertArchetype } from './Archetype'
 import { FlowSwitch, Option } from './FlowSwitch'
 import { playUiSound } from '../../utils/utils'
+import { chooseVideo } from '../content/VideoNoteNode'
 import { chooseAudio } from '../content/voice-note-drop'
 import { promptAndUploadImage } from '../content/image-upload'
 
@@ -225,6 +226,14 @@ export const getSlashMenuItems = (editor: Editor): SlashMenuItem[] => {
       action: (editor) => {
         editor.commands.setDetails()
       },
+    },
+    {
+      id: 'video',
+      title: 'Video',
+      description: 'Choose a video from this device',
+      emoji: '🎬',
+      keywords: ['video', 'movie', 'mp4', 'webm'],
+      action: chooseVideo,
     },
     {
       id: 'audio',

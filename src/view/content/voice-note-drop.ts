@@ -1,3 +1,4 @@
+import { queueUpload } from './videoTransfer'
 import { transcribeNewMemo } from './memo-transcription'
 import type { Editor } from '@tiptap/core'
 import { Plugin, type Transaction } from '@tiptap/pm/state'
@@ -18,7 +19,7 @@ function isAudio(file: File) {
 
 async function saveMemo(file: File) {
   // Snapshot temporary OS files while readable. Keep the encoded bytes intact
-  // and bypass the recorder's public upload path entirely.
+  // and queue only this explicit import.
   const type = /\.m4a$/i.test(file.name) ? 'audio/mp4' : file.type
   const blob = new Blob([await file.arrayBuffer()], { type })
   const audio = new Audio()
@@ -32,6 +33,7 @@ async function saveMemo(file: File) {
     })
     const audioId = 'voice-note:' + crypto.randomUUID()
     await storeLocalAudio(audioId, blob)
+    await queueUpload(audioId)
     return {
       id: audioId, audioId, status: 'recorded',
       duration: Number.isFinite(audio.duration) ? Math.round(audio.duration) : 0,

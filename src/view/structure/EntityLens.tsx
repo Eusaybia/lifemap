@@ -14,6 +14,7 @@ export function defineLenses<const T extends readonly LensDefinition[]>(options:
 }
 
 export type EntityGripProps = {
+  actions?: readonly { label: string; onClick: () => void }[]
   entityName: string
   lens: string
   options: readonly LensDefinition[]
@@ -22,10 +23,12 @@ export type EntityGripProps = {
 
 // The host supplies its grip skin. Standalone editor consumers retain a native selector.
 export const EntityGrip = createContext<React.ComponentType<EntityGripProps>>(
-  ({ entityName, lens, options, selectLens }) =>
+  ({ entityName, lens, options, selectLens, actions }) => <>
     <select aria-label={entityName + ' lenses'} value={lens} onChange={e => selectLens(e.target.value)}>
       {options.map(item => <option key={item.tag} value={item.tag}>{item.label}</option>)}
     </select>
+    {actions?.map(action => <button type="button" key={action.label} onMouseDown={e => e.preventDefault()} onClick={action.onClick}>{action.label}</button>)}
+  </>
 )
 
 // Pane sizing belongs to the Tiptap wrapper. Paint the chip or paper inside it.

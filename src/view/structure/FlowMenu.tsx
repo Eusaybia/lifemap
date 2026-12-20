@@ -1,3 +1,4 @@
+import { TimestampAction } from '../content/videoPlayback'
 import { FlowMenuSkin, FlowLens } from './FlowMenuSkin'
 import { Editor, JSONContent, isNodeSelection, getAttributes } from "@tiptap/core"
 import { BubbleMenu } from "@tiptap/react/menus"
@@ -1672,6 +1673,7 @@ const FlowMenuContent = React.memo((props: {
                     'invalid': <>Uh oh, seems like the current node type is invalid, which means it's unsupported. Developer needs to support this node type.</>
                 }[props.currentNodeType] ?? <RichTextLoupe editor={props.editor} font={font} fontSize={fontSize} justification={justification} />
             }
+            <TimestampAction editor={props.editor} />
             <div style={{ display: 'flex', order: convert ? -1 : 0 }}>
             <ActionSwitch
                 editor={props.editor}
