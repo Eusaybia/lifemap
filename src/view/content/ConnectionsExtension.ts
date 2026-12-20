@@ -66,7 +66,7 @@ const generateEdgeId = (): string => Math.random().toString(36).substring(2, 10)
  * mark attributes as Yjs XML attributes, which only accept primitives, and
  * throws "Unexpected content type" on an array.
  */
-const readEdges = (attrs: Record<string, unknown>): ConnectionEdge[] => {
+export const readEdges = (attrs: Record<string, unknown>): ConnectionEdge[] => {
   const value = attrs[CONNECTIONS_ATTRIBUTE]
   if (typeof value !== 'string' || !value) return []
   try {
@@ -79,21 +79,18 @@ const readEdges = (attrs: Record<string, unknown>): ConnectionEdge[] => {
 
 const serializeEdges = (edges: ConnectionEdge[]): string | null => (edges.length ? JSON.stringify(edges) : null)
 
-const nodeOwner = (node: PMNode): Owner | null => {
-  const owner = OWNER_NODES[node.type.name]
-  if (owner) {
-    const id = node.attrs[owner.idAttribute]
-    return typeof id === 'string' && id ? { id, type: owner.type } : null
+export function connectionOwner(type: string, attrs: Record<string, unknown>): Owner | null {
+  if (type === SPAN_GROUP_MARK) {
+    const id = attrs.groupId
+    return typeof id === 'string' && id ? { id, type: 'span' } : null
   }
-  const quantaId = node.attrs.quantaId
-  return typeof quantaId === 'string' && quantaId ? { id: quantaId, type: 'node' } : null
+  const owner = OWNER_NODES[type]
+  const id = attrs[owner?.idAttribute ?? 'quantaId']
+  return typeof id === 'string' && id ? { id, type: owner?.type ?? 'node' } : null
 }
 
-const markOwner = (mark: Mark): Owner | null => {
-  if (mark.type.name !== SPAN_GROUP_MARK) return null
-  const id = mark.attrs.groupId
-  return typeof id === 'string' && id ? { id, type: 'span' } : null
-}
+const nodeOwner = (node: PMNode) => connectionOwner(node.type.name, node.attrs)
+const markOwner = (mark: Mark) => mark.type.name === SPAN_GROUP_MARK ? connectionOwner(mark.type.name, mark.attrs) : null
 
 const locationLabel = (node: PMNode): string | undefined => {
   const name = node.attrs['data-name'] ?? node.attrs.label
