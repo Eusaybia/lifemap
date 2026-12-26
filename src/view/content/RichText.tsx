@@ -73,7 +73,8 @@ import { Canvas3DExtension } from '../structure/Canvas3DExtension'
 import { Model3DExtension } from '../structure/Model3DExtension'
 import { NoteSearch } from '../structure/NoteSearch'
 import { EmbeddedNote, NoteMentionNode } from '../structure/EmbeddedNote'
-import { Text3DExtension } from '../structure/Text3DExtension'
+import { TextSurface } from './TextSurface'
+import { migrateLegacyHTML, migrateLegacyJSON } from './legacyText'
 import { SlashMenuExtension } from '../structure/SlashMenuExtension'
 import { SpanGroupMark } from './SpanGroupMark'
 import { getSchema } from '@tiptap/core'
@@ -864,7 +865,7 @@ export type textInformationType =  "string" | "jsonContent" | "yDoc" | "invalid"
 const QUANTA_ID_NODE_TYPES = [
       'paragraph', 'mention',
       // Structure nodes
-      'canvas3D', 'model3D', 'text3D', 'quantaFlow',
+      'canvas3D', 'model3D', 'quantaFlow',
       // Content nodes (pomodoro excluded - it's inline and doesn't use NodeOverlay)
       'mapboxMap',
     ]
@@ -955,6 +956,7 @@ export const officialExtensions = (quantaId: string) => {return [
     types: ['heading', 'paragraph'],
   }),
   TextStyle,
+  TextSurface,
   NoteUniqueID.configure({
     types: QUANTA_ID_NODE_TYPES,
     filterTransaction: transaction => !isChangeOrigin(transaction),
@@ -1046,7 +1048,6 @@ export const customExtensions: Extensions = [
   Model3DExtension,
   EmbeddedNote, NoteSearch,
   NoteMentionNode,
-  Text3DExtension,
   SlashMenuExtension,
   // EmptyNodeCleanupExtension,
 ]
@@ -1090,11 +1091,13 @@ export const TransclusionEditor = (information: RichTextT, isQuanta: boolean, re
     editable: false,
     immediatelyRender: false,
     editorProps: {
+      transformPastedHTML: migrateLegacyHTML,
       attributes: {
         class: 'tiptap focus:outline-none',
       },
     },
-    content: (informationType === "yDoc") ? null : information,
+    content: informationType === "yDoc" ? null : typeof information === 'string'
+      ? migrateLegacyHTML(information) : migrateLegacyJSON(information as JSONContent),
     onUpdate: ({ editor }) => {
 
     }
@@ -1157,6 +1160,7 @@ export const MainEditor = (information: RichTextT, isQuanta: boolean, readOnly?:
     enableContentCheck: true, // Enable content validation
     autofocus: (typeof window !== 'undefined' && (window.frameElement as HTMLElement | null)?.hasAttribute('data-embedded-parked')) ? false : 'end', // Keep cursor at bottom for active notes without stealing focus from parent while pre-warming parked frames
     editorProps: {
+      transformPastedHTML: migrateLegacyHTML,
       attributes: {
         class: 'tiptap focus:outline-none',
       },
@@ -1240,7 +1244,8 @@ export const MainEditor = (information: RichTextT, isQuanta: boolean, readOnly?:
         },
       },
     },
-    content: (informationType === "yDoc") ? null : information,
+    content: informationType === "yDoc" ? null : typeof information === 'string'
+      ? migrateLegacyHTML(information) : migrateLegacyJSON(information as JSONContent),
     shouldRerenderOnTransaction: false,
     onBeforeCreate: ({ editor }) => {
       if (informationType !== "yDoc") return
@@ -1269,7 +1274,7 @@ export const MainEditor = (information: RichTextT, isQuanta: boolean, readOnly?:
       try {
         const backupContent = backup.getLastValidContent()
         if (backupContent) {
-          editor.commands.setContent(backupContent)
+          editor.commands.setContent(migrateLegacyJSON(backupContent))
           editor.setEditable(true)
           setContentError(null)
         }
@@ -1572,7 +1577,7 @@ const RichTextEditor = observer((props: RichTextProps & { onUnknownSchemaContent
     const stopWatchingPreviewContent = watchPreviewContent(snapshotProvider as any, (previewContent: JSONContent) => {
       if (!nativeVersionPreviewingRef.current) return
       try {
-        ;(editor as Editor).commands.setContent(previewContent)
+        ;(editor as Editor).commands.setContent(migrateLegacyJSON(previewContent))
         postNativeVersionHistoryStateSoon()
       } catch (error) {
         console.warn('[RichText] Failed to apply native snapshot preview content', error)
@@ -2124,7 +2129,7 @@ const RichTextEditor = observer((props: RichTextProps & { onUnknownSchemaContent
           yFragment.delete(0, yFragment.length);
         });
 
-        ;(editor as Editor)!.commands.setContent(contentToApply);
+        ;(editor as Editor)!.commands.setContent(migrateLegacyJSON(contentToApply));
         templateApplied.current = true;
         persistMeta(
           'seeded',
@@ -2150,7 +2155,7 @@ const RichTextEditor = observer((props: RichTextProps & { onUnknownSchemaContent
           yDoc.transact(() => {
             yFragment.delete(0, yFragment.length);
           });
-          ;(editor as Editor)!.commands.setContent(mergeResult.content);
+          ;(editor as Editor)!.commands.setContent(migrateLegacyJSON(mergeResult.content));
           templateApplied.current = true;
           persistMeta(
             'seeded',
@@ -2411,7 +2416,7 @@ const RichTextEditor = observer((props: RichTextProps & { onUnknownSchemaContent
           yFragment.delete(0, yFragment.length);
         });
         
-        ;(editor as Editor)!.commands.setContent(contentToApply);
+        ;(editor as Editor)!.commands.setContent(migrateLegacyJSON(contentToApply));
         console.log(`[RichText PERF] ${urlId} setContent took ${(performance.now() - setContentStart).toFixed(0)}ms`)
         
         templateApplied.current = true;
@@ -2562,7 +2567,7 @@ const RichTextEditor = observer((props: RichTextProps & { onUnknownSchemaContent
           yFragment.delete(0, yFragment.length);
         });
 
-        ;(editor as Editor)!.commands.setContent(contentToApply);
+        ;(editor as Editor)!.commands.setContent(migrateLegacyJSON(contentToApply));
         templateApplied.current = true;
         console.log(`[RichText] Applied custom template '${templateKey}' to ${urlId}`);
       } else {

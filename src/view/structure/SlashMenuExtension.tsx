@@ -285,16 +285,6 @@ export const getSlashMenuItems = (editor: Editor): SlashMenuItem[] => {
         editor.commands.insertModel3D()
       },
     },
-    {
-      id: 'text-3d',
-      title: '3D Text',
-      description: 'Insert extruded 3D text',
-      emoji: '🔤',
-      keywords: ['3d', 'text', '3dtext', 'extrude', 'extruded', 'quote', 'emboss', 'typography'],
-      action: (editor) => {
-        editor.commands.insertText3D()
-      },
-    },
     // Mentions
     {
       id: 'mention-timepoint',

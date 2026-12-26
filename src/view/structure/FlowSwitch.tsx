@@ -180,6 +180,22 @@ export const FlowSwitch = React.forwardRef<HTMLDivElement, FlowSwitchProps>((pro
             const container = flowSwitchContainerRef.current;
             const element = switchElementsRefs[index].current;
 
+            // BubbleMenu mounts its controls detached. Centre the active row
+            // when it first has layout, before a wheel gesture can select it.
+            if (container && element && props.scrollToSelect && !container.clientHeight) {
+                const observer = new ResizeObserver(() => {
+                    if (!container.clientHeight) return
+                    observer.disconnect()
+                    container.scrollTo({
+                        top: element.offsetTop + (element.offsetHeight - container.clientHeight) / 2,
+                        behavior: 'instant',
+                    })
+                    isProgrammaticScroll.current = false
+                })
+                observer.observe(container)
+                return () => observer.disconnect()
+            }
+
             if (container && element) {
                 const containerRect = container.getBoundingClientRect();
                 const elementRect = element.getBoundingClientRect();
@@ -198,7 +214,7 @@ export const FlowSwitch = React.forwardRef<HTMLDivElement, FlowSwitchProps>((pro
                 container.scrollTo({
                     top: scrollTop,
                     left: 0,
-                    behavior: 'smooth'
+                    behavior: props.scrollToSelect ? 'instant' : 'smooth'
                 });
             }
             
@@ -215,7 +231,7 @@ export const FlowSwitch = React.forwardRef<HTMLDivElement, FlowSwitchProps>((pro
 
         }
 
-    }, [props.value, props.disableAutoScroll, logDiagnostics, optionValuesSignature, resolvedValue])
+    }, [props.value, props.disableAutoScroll, props.scrollToSelect, logDiagnostics, optionValuesSignature, resolvedValue])
 
     // Cleanup timeout on unmount
     React.useEffect(() => {
@@ -287,7 +303,7 @@ export const FlowSwitch = React.forwardRef<HTMLDivElement, FlowSwitchProps>((pro
     return (
         <Lens>
         <motion.div className="flow-menu"
-            key={props.disableAutoScroll || props.instantScrollToSelect ? "flow-switch-stable" : String(props.value)}
+            key={props.disableAutoScroll || props.scrollToSelect || props.instantScrollToSelect ? "flow-switch-stable" : String(props.value)}
             ref={setRefs}
             onScroll={handleScroll}
             onWheel={(event) => {

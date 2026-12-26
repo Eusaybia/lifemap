@@ -1,3 +1,4 @@
+import { migrateLegacyText } from './legacyText'
 import type { Editor } from '@tiptap/core'
 import type { Schema } from '@tiptap/pm/model'
 import * as Y from 'yjs'
@@ -29,6 +30,11 @@ export const findUnknownSchemaContent = (fragment: Y.XmlFragment, schema: Schema
 
 export const unknownSchemaNames = (fragment: Y.XmlFragment, schema: Schema): string[] => {
   const { nodes, marks } = findUnknownSchemaContent(fragment, schema)
+  if (nodes.length === 1 && nodes[0] === 'text3D' && !marks.length && schema.marks.textStyle) {
+    migrateLegacyText(fragment)
+    const remaining = findUnknownSchemaContent(fragment, schema)
+    return [...remaining.nodes, ...remaining.marks]
+  }
   return [...nodes, ...marks]
 }
 

@@ -18,6 +18,8 @@ import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import { Tag } from "../content/Tag"
 import { black, blue, grey, highlightYellow, purple, red, offWhite, lightBlue, parchment, highlightGreen, teal, green } from "../Theme"
 import FormatColorFill from "@mui/icons-material/FormatColorFill"
+import { migrateLegacyJSON } from '../content/legacyText'
+import { textLenses } from '../content/TextSurface'
 import { FlowSwitch, Option } from "./FlowSwitch"
 import { getSlashMenuItems } from "./SlashMenuExtension"
 import React, { CSSProperties, useCallback, useEffect, useState } from "react"
@@ -424,7 +426,7 @@ const ActionSwitch = React.memo((props: {
                 return
             }
             try {
-                props.editor.commands.setContent(content)
+                props.editor.commands.setContent(migrateLegacyJSON(content))
                 logVersionHistoryDiagnostics('previewContent:applied', {
                     selectedVersionForPreview: selectedVersionForPreviewRef.current,
                 })
@@ -783,7 +785,7 @@ const ActionSwitch = React.memo((props: {
                     onClick={() => {
                         const lastValidContent = backup.getLastValidContent();
                         if (lastValidContent) {
-                            props.editor.commands.setContent(lastValidContent);
+                            props.editor.commands.setContent(migrateLegacyJSON(lastValidContent));
                         } else {
                             console.warn('No valid backup content found');
                         }
@@ -1197,6 +1199,7 @@ const RichTextLoupe = React.memo((props: { editor: Editor, font: string, fontSiz
     const slashMenuItems = React.useMemo(() => getSlashMenuItems(props.editor), [props.editor])
     const [selectedSlashCommandId, setSelectedSlashCommandId] = React.useState(() => slashMenuItems[0]?.id ?? '')
     const [formatState, setFormatState] = React.useState(() => ({
+        surface: props.editor.getAttributes('textStyle'),
         bold: props.editor.isActive('bold'),
         italic: props.editor.isActive('italic'),
         underline: props.editor.isActive('underline'),
@@ -1216,6 +1219,7 @@ const RichTextLoupe = React.memo((props: { editor: Editor, font: string, fontSiz
     React.useEffect(() => {
         const syncFormattingState = () => {
             setFormatState({
+                surface: props.editor.getAttributes('textStyle'),
                 bold: props.editor.isActive('bold'),
                 italic: props.editor.isActive('italic'),
                 underline: props.editor.isActive('underline'),
@@ -1249,6 +1253,30 @@ const RichTextLoupe = React.memo((props: { editor: Editor, font: string, fontSiz
             <Tag>
                 Rich Text
             </Tag>
+            {textLenses.map(({ name, label, options }) => {
+                // Older collaborative documents may still carry a retired value.
+                const current = options.find(([value]) => value === formatState.surface[name])?.[0] ?? options[0][0]
+                return (
+                    <FlowSwitch key={name} value={current} isLens scrollToSelect testId={label}>
+                        {options.map(([value, title]) => (
+                            <Option key={value} value={value}
+                                onPointerDown={event => event.preventDefault()}
+                                onClick={() => {
+                                    const chain = props.editor.chain().focus().setMark('textStyle', {
+                                        [name]: value === options[0][0] ? null : value,
+                                    })
+                                    if (!props.editor.state.selection.empty) chain.removeEmptyTextStyle()
+                                    chain.run()
+                                }}>
+                                <button type="button" aria-label={label + ' ' + title} aria-pressed={current === value}
+                                    style={{ background: 'none', border: 0, color: 'inherit', font: 'inherit', whiteSpace: 'nowrap', cursor: 'pointer' }}>
+                                    <small>{label}</small> {title}
+                                </button>
+                            </Option>
+                        ))}
+                    </FlowSwitch>
+                )
+            })}
             <Tag isLens>
                 <IconButton
                     aria-label="Connect locations"

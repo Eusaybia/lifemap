@@ -634,3 +634,45 @@ body.call-mode-dimmed::before {
 
 .event-enclosure-host .span-group[data-group-type="event"] { color: var(--event-text); }
 .event-enclosure-host .span-group[data-event-kind="temporalSpace"] { color: inherit; }
+
+// The live glyphs receive the same key and rim as Natural UI's glass.
+// Keep a single DOM text run so the caret and selection follow wrapping.
+.ProseMirror span:is([data-text-material], [data-text-emboss-height]) {
+  // A mark change replaces the span. Never replay the editor’s entrance fade.
+  animation: none;
+  --rim: rgb(var(--ink-highlight, 255 251 238) / .9);
+  --bloom: 0 0 transparent;
+  --relief: 0 0 transparent;
+  text-shadow: var(--bloom), var(--relief);
+
+  &[data-text-material="glass"] {
+    background: linear-gradient(178deg, var(--rim) 12%, #b5eaff66 40%, var(--rim) 47%, transparent 50%, #80dfff88 72%, var(--rim) 92%);
+    background-clip: text;
+    -webkit-text-fill-color: var(--surface-fill, color-mix(in srgb, currentColor 58%, transparent));
+    -webkit-text-stroke: 0;
+    --glass-rim: 0 0 transparent;
+    --glass-relief: 0 calc(var(--edge) * .35) .035em #261d1640, calc(var(--ink-shadow-x, .45) * var(--edge)) calc(var(--ink-shadow-y, .8) * var(--edge)) .06em #301e0e45;
+    --edge-ink: color-mix(in srgb, currentColor 45%, #76b5d5);
+    --bloom: -.02em -.03em .015em var(--rim), .03em .04em .035em #4288ad88;
+  }
+  &:is([data-text-emboss-height="2mm"], [data-text-emboss-height="5mm"]) {
+    --edge: min(.1em, calc(var(--thickness) * .16));
+    --side: var(--edge-ink, color-mix(in srgb, currentColor 54%, #806c58));
+    --reach: min(.32em, calc(var(--thickness) * .42));
+    --cast-shadow: calc(var(--ink-shadow-x, .45) * var(--reach)) calc(var(--ink-shadow-y, .8) * var(--reach)) calc(var(--reach) * .55) #301e0e70;
+    --relief: 0 -.025em .01em var(--rim), 0 calc(var(--edge) * .5) var(--side),
+      0 var(--edge) var(--side), 0 var(--edge) .08em #23180866, var(--cast-shadow);
+  }
+  &::selection {
+    -webkit-text-fill-color: currentColor;
+    text-shadow: none;
+  }
+  @media (forced-colors: active), (prefers-contrast: more), print {
+    &[data-text-material] {
+      background: none !important;
+      -webkit-text-fill-color: currentColor;
+      -webkit-text-stroke: 0;
+    }
+    text-shadow: none;
+  }
+}
